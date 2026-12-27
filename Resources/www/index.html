@@ -176,6 +176,16 @@ nav.tabbar button.on{color:var(--brand)}
   padding:8px 11px;border-radius:9px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;line-height:1}
 .atb button:active{transform:scale(.96)}
 .atb button.on{background:var(--brand);color:#fff}
+/* 禁网按钮 */
+.pbtn{border:0;background:#f1f5fb;color:var(--brand);font-size:12px;font-weight:650;
+  padding:7px 12px;border-radius:9px;flex:0 0 auto;line-height:1.1}
+.pbtn:active{transform:scale(.96)}
+.pbtn.on{background:var(--brand-soft);color:var(--brand)}
+.pbtn:disabled{opacity:.5}
+/* 频段启停开关行 */
+.wrow{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:11px 13px;border-radius:12px;background:#f6f8fc;font-size:14px;margin-bottom:12px}
+.wrow input[type=checkbox]{width:22px;height:22px;accent-color:var(--brand)}
 </style>
 </head>
 <body>
