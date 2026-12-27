@@ -229,6 +229,10 @@
     var ul = num(kbps.up) !== null ? num(kbps.up) / 1000 : null;
     if (dl === null && live.nrthroughput) dl = num(live.nrthroughput.dl) / 1000;
     if (ul === null && live.nrthroughput) ul = num(live.nrthroughput.ul) / 1000;
+    var rates = (ov && ov.system && ov.system.rates) || {};
+    var dlBps = num(rates.downloadBytesPerSecond), ulBps = num(rates.uploadBytesPerSecond);
+    if (dlBps !== null) dl = dlBps * 8 / 1e6;
+    if (ulBps !== null) ul = ulBps * 8 / 1e6;
     setVal("#ovDl", dl === null ? "—" : dl.toFixed(dl >= 100 ? 0 : 1), "Mbps");
     setVal("#ovUl", ul === null ? "—" : ul.toFixed(ul >= 100 ? 0 : 1), "Mbps");
 
@@ -253,10 +257,19 @@
     var temp = num(radio.temperature);
     setText("#ovTemp", temp === null ? "—" : temp.toFixed(1) + " °C");
     var sys = (radio.system) || {};
-    var cpu = num(sys.cpuPct) !== null ? num(sys.cpuPct) : num(radio.cpuPct);
-    var ram = num(sys.ramPct) !== null ? num(sys.ramPct) : num(radio.ramPct);
+    var sysOv = (ov && ov.system) || {};
+    var memOv = sysOv.memory || {};
+    var devTemp = num(sysOv.temperature);
+    setText("#ovTemp2", devTemp === null ? "—" : devTemp.toFixed(1) + " °C");
+    var cpu = num(sysOv.cpu);
+    if (cpu === null) cpu = num(sys.cpuPct) !== null ? num(sys.cpuPct) : num(radio.cpuPct);
+    var ram = num(memOv.usedPercent);
+    if (ram === null) ram = num(sys.ramPct) !== null ? num(sys.ramPct) : num(radio.ramPct);
     setText("#ovCpu", cpu === null ? "—" : cpu.toFixed(0) + " %");
     setText("#ovRam", ram === null ? "—" : ram.toFixed(0) + " %");
+    var memUsed = num(memOv.usedBytes), memTotal = num(memOv.totalBytes);
+    setText("#ovMem", (memUsed === null || memTotal === null) ? "—"
+      : fmtBytes(memUsed) + " / " + fmtBytes(memTotal));
 
     // 信号页
     setVal("#sgRsrp", rsrp === null ? "—" : rsrp, "dBm");
@@ -284,6 +297,7 @@
       setText("#stVersion", "CPE数据看板 1.0 · " + ov.board.release.description);
       setText("#stOta", ov.board.release.version || "—");
     }
+    renderSpeed(dl, ul, tr, lanDevs);
   }
 
   function num(v) {
@@ -448,6 +462,48 @@
   }
 
   function esc(s) { return String(s).replace(/[<>&"]/g, function (c) { return { "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]; }); }
+
+  /* ---------------- 测速页 ---------------- */
+  var LAST_WIFI = [];
+  function ifaceName(dump) {
+    var list = (dump && dump.interface) || [];
+    for (var i = 0; i < list.length; i++) {
+      var it = list[i] || {};
+      var n = String(it.interface || it["interface"] || "");
+      if (/modem|wwan|5g|usb/i.test(n) && it.up) return n;
+    }
+    for (var j = 0; j < list.length; j++) {
+      var n2 = String((list[j] || {}).interface || (list[j] || {})["interface"] || "");
+      if (/modem|wwan|5g|usb/i.test(n2)) return n2;
+    }
+    return "—";
+  }
+  function renderSpeedWifi() {
+    var box = $("#spWifi"); if (!box) return;
+    if (!LAST_WIFI.length) {
+      box.innerHTML = '<div class="li" style="justify-content:center"><span class="muted">暂无无线信息</span></div>';
+      return;
+    }
+    box.innerHTML = LAST_WIFI.map(function (r) {
+      var on = r.enabled === true && r.region_blocked !== true;
+      var st = r.region_blocked ? "本地区停用" : (r.active ? "广播中" : (on ? "已开启" : "已关闭"));
+      return '<div class="chan"><div><b>' + esc(bandLabel(r.band)) + '</b> ' +
+        '<span style="display:block;margin-top:2px">' + esc(r.ssid || "—") + ' · ' + esc(SEC_LABELS[r.security] || r.security || "开放") +
+        (r.channel ? ' · 信道 ' + esc(String(r.channel)) : '') + '</span></div>' +
+        '<span>' + esc(st) + '</span></div>';
+    }).join("");
+  }
+  function renderSpeed(dl, ul, tr, lanDevs) {
+    var box = $("#spDl"); if (!box) return;
+    setVal("#spDl", dl === null || dl === undefined ? "—" : Number(dl).toFixed(dl >= 100 ? 0 : 1), "Mbps");
+    setVal("#spUl", ul === null || ul === undefined ? "—" : Number(ul).toFixed(ul >= 100 ? 0 : 1), "Mbps");
+    setText("#spRx", fmtBytes(num(tr && tr.todayDownBytes)));
+    setText("#spTx", fmtBytes(num(tr && tr.todayUpBytes)));
+    setText("#spClients", (lanDevs && lanDevs.length) ? lanDevs.length + " 台" : "—");
+    setText("#spIface", ifaceName(state.netdump));
+    renderSpeedWifi();
+  }
+  var _spDiagWired = false;
 
   /* ---------------- 控制页状态 ---------------- */
   var RAT_OPTS = null;
@@ -639,6 +695,7 @@
     $("#app").hidden = false;
     refresh();
     readLock();
+    loadWifi();
     startTimer();
   }
 
@@ -654,8 +711,9 @@
       var go = this.dataset.go;
       $$(".tab").forEach(function (t) { t.classList.toggle("on", t.dataset.tab === go); });
       window.scrollTo({ top: 0, behavior: "smooth" });
-      if (go === "devices") loadWifi();
-      if (go === "control" && !state.lock) readLock();
+      if (go === "connection") loadWifi();
+      if (go === "lockband" && !state.lock) readLock();
+      if (go === "speedtest") { loadWifi(); refresh(); }
     });
   });
 
@@ -738,7 +796,16 @@
   if ($("#atPresets")) {
     $("#atPresets").addEventListener("click", function (e) {
       var b = e.target.closest ? e.target.closest("[data-at]") : null;
-      if (b) sendAt(b.getAttribute("data-at"), b);
+      if (!b) return;
+      $$("#atPresets [data-at]").forEach(function (x) { x.classList.remove("on"); });
+      b.classList.add("on");
+      $("#atCmd").value = b.getAttribute("data-at");
+      $("#atCmd").focus();
+    });
+  }
+  if ($("#atCmd")) {
+    $("#atCmd").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); sendAt((this.value || "").trim(), null); this.blur(); }
     });
   }
   $("#btnAt").addEventListener("click", function () { sendAt(($("#atCmd").value || "").trim(), null); });
@@ -755,6 +822,7 @@
   $("#rowSms").addEventListener("click", openSmsSheet);
   $("#rowLog").addEventListener("click", openLogSheet);
   $("#rowDiag").addEventListener("click", openDiagSheet);
+  if ($("#btnSpDiag")) $("#btnSpDiag").addEventListener("click", openDiagSheet);
   $("#rowOta").addEventListener("click", openOtaSheet);
   $("#rowLogout").addEventListener("click", function () {
     if (!confirm("断开后需要重新输入密码连接。")) return;
@@ -977,10 +1045,12 @@
   }
 
   function loadWifi() {
-    var box = $("#wifiList"); if (!box) return;
+    var box = $("#wifiList");
     call("wireless").then(function (d) {
-      var rows = Array.isArray(d) ? d : ((d && (d.profiles || d.radios)) || []);
-      if (!rows.length) { box.innerHTML = '<div class="li"><div class="grow muted">暂无无线信息</div></div>'; return; }
+      var rows = Array.isArray(d) ? d : ((d && (d.data || d.profiles || d.radios)) || []);
+      LAST_WIFI = rows;
+      renderSpeedWifi();
+      if (!box) return;
       box.innerHTML = rows.map(function (r) {
         var on = r.enabled === true && r.region_blocked !== true;
         var tag = r.region_blocked ? "本地区停用" : (on ? "已开启" : "已关闭");
@@ -998,7 +1068,7 @@
 
   function openWifiSheet(band) {
     call("wireless").then(function (d) {
-      var rows = Array.isArray(d) ? d : ((d && (d.profiles || d.radios)) || []);
+      var rows = Array.isArray(d) ? d : ((d && (d.data || d.profiles || d.radios)) || []);
       var r = null;
       for (var i = 0; i < rows.length; i++) if (rows[i].band === band) r = rows[i];
       if (!r) { toast("未找到该频段"); return; }
