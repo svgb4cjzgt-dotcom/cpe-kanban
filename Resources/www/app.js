@@ -255,21 +255,28 @@
     setText("#ovUptime", fmtUptime(num((ov && ov.system && ov.system.uptime) || radio.uptime)));
 
     var temp = num(radio.temperature);
-    setText("#ovTemp", temp === null ? "—" : temp.toFixed(1) + " °C");
+    setText("#dvTemp", temp === null ? "—" : temp.toFixed(1) + " °C");
     var sys = (radio.system) || {};
     var sysOv = (ov && ov.system) || {};
     var memOv = sysOv.memory || {};
     var devTemp = num(sysOv.temperature);
-    setText("#ovTemp2", devTemp === null ? "—" : devTemp.toFixed(1) + " °C");
+    setText("#dvTemp2", devTemp === null ? "—" : devTemp.toFixed(1) + " °C");
     var cpu = num(sysOv.cpu);
     if (cpu === null) cpu = num(sys.cpuPct) !== null ? num(sys.cpuPct) : num(radio.cpuPct);
     var ram = num(memOv.usedPercent);
     if (ram === null) ram = num(sys.ramPct) !== null ? num(sys.ramPct) : num(radio.ramPct);
-    setText("#ovCpu", cpu === null ? "—" : cpu.toFixed(0) + " %");
-    setText("#ovRam", ram === null ? "—" : ram.toFixed(0) + " %");
+    setText("#dvCpu", cpu === null ? "—" : cpu.toFixed(0) + " %");
+    setText("#dvRam", ram === null ? "—" : ram.toFixed(0) + " %");
     var memUsed = num(memOv.usedBytes), memTotal = num(memOv.totalBytes);
-    setText("#ovMem", (memUsed === null || memTotal === null) ? "—"
+    setText("#dvMem", (memUsed === null || memTotal === null) ? "—"
       : fmtBytes(memUsed) + " / " + fmtBytes(memTotal));
+
+    // 设备页：速率卡
+    setVal("#dvLiveDl", dl === null ? "—" : dl.toFixed(dl >= 100 ? 0 : 1), "Mbps");
+    setVal("#dvLiveUl", ul === null ? "—" : ul.toFixed(ul >= 100 ? 0 : 1), "Mbps");
+    setText("#dvToday", fmtBytes(num(tr.todayBytes)));
+    setText("#dvMonth", fmtBytes(num(tr.monthBytes)));
+    renderDeviceInfo(ov, radio);
 
     // 信号页
     setVal("#sgRsrp", rsrp === null ? "—" : rsrp, "dBm");
@@ -289,15 +296,15 @@
     renderCarriers(cars);
     renderNeighbors(radio.neighbors || []);
     renderClients(lanDevs);
+    renderWifiClients(lanDevs);
     renderControls(mnet, cellData);
-    setText("#stDev", (ov && ov.board && ov.board.model) || "SoftBank Air6");
     setText("#stHost", state.host);
+    setText("#stRemote", hostLabel(state.host));
     setText("#stQuota", fmtBytes(num(pick(tr.monthBytes, q.monthBytes))) + " / 月");
     if (ov && ov.board && ov.board.release) {
       setText("#stVersion", "CPE数据看板 1.0 · " + ov.board.release.description);
       setText("#stOta", ov.board.release.version || "—");
     }
-    renderSpeed(dl, ul, tr, lanDevs);
   }
 
   function num(v) {
@@ -463,7 +470,7 @@
 
   function esc(s) { return String(s).replace(/[<>&"]/g, function (c) { return { "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]; }); }
 
-  /* ---------------- 测速页 ---------------- */
+  /* ---------------- Wi-Fi 页 / 设备页 ---------------- */
   var LAST_WIFI = [];
   function ifaceName(dump) {
     var list = (dump && dump.interface) || [];
@@ -479,6 +486,8 @@
     return "—";
   }
   function renderSpeedWifi() {
+    var onN = LAST_WIFI.filter(function (r) { return r.enabled === true && r.region_blocked !== true; }).length;
+    setText("#wfOn", LAST_WIFI.length ? (onN + " / " + LAST_WIFI.length + " 个") : "—");
     var box = $("#spWifi"); if (!box) return;
     if (!LAST_WIFI.length) {
       box.innerHTML = '<div class="li" style="justify-content:center"><span class="muted">暂无无线信息</span></div>';
@@ -493,15 +502,46 @@
         '<span>' + esc(st) + '</span></div>';
     }).join("");
   }
-  function renderSpeed(dl, ul, tr, lanDevs) {
-    var box = $("#spDl"); if (!box) return;
-    setVal("#spDl", dl === null || dl === undefined ? "—" : Number(dl).toFixed(dl >= 100 ? 0 : 1), "Mbps");
-    setVal("#spUl", ul === null || ul === undefined ? "—" : Number(ul).toFixed(ul >= 100 ? 0 : 1), "Mbps");
-    setText("#spRx", fmtBytes(num(tr && tr.todayDownBytes)));
-    setText("#spTx", fmtBytes(num(tr && tr.todayUpBytes)));
-    setText("#spClients", (lanDevs && lanDevs.length) ? lanDevs.length + " 台" : "—");
-    setText("#spIface", ifaceName(state.netdump));
-    renderSpeedWifi();
+  function renderWifiClients(devs) {
+    var box = $("#wifiClients"); if (!box) return;
+    var wifi = (devs || []).filter(function (d) { return d.band || d.connectionKind === "wifi"; });
+    setText("#wfClients", wifi.length ? wifi.length + " 台" : "0 台");
+    if (!wifi.length) {
+      box.innerHTML = '<div class="li" style="justify-content:center"><span class="muted">当前没有无线设备连接</span></div>';
+      return;
+    }
+    box.innerHTML = wifi.map(function (d) {
+      var link = (d.wifiLinks && d.wifiLinks[0]) || {};
+      var sig = num(link.signalDbm);
+      var bandTxt = d.band === "5g" ? "5 GHz" : (d.band === "2g" ? "2.4 GHz" : "无线");
+      var sub = [d.ip || "—", bandTxt];
+      if (sig !== null) sub.push(sig + " dBm");
+      if (num(link.downMbps) !== null) sub.push(num(link.downMbps).toFixed(0) + " Mbps");
+      return '<div class="li"><div class="grow"><div style="font-size:14.5px">' + esc(d.name || d.hostname || "未知设备") + '</div>' +
+        '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(sub.join(" · ")) + '</div></div>' +
+        '<span class="badge' + (sig !== null && sig > -55 ? ' g' : '') + '">' + esc(bandTxt) + '</span></div>';
+    }).join("");
+  }
+  function renderDeviceInfo(ov, rad) {
+    var b = (ov && ov.board) || {};
+    var rel = b.release || {};
+    setText("#dvModel", b.model || "SoftBank Air6");
+    setText("#dvVersion", rel.description || "—");
+    setText("#dvUptime", fmtUptime(num(((ov && ov.system) || {}).uptime || (ov && ov.uptime))));
+    var sub = (rad && rad.subscription) || {};
+    setText("#dvSim", rad && rad.simReady === true ? "已就绪" : (rad && rad.simReady === false ? "未检测到" : "—"));
+    setText("#dvCarrier", (rad && rad.operator) || "—");
+    setText("#dvRat", (rad && rad.networkGeneration) || "—");
+    setText("#dvApn", sub.apn || "—");
+    setText("#dvSubDl", num(sub.dlKbps) === null ? "—" : (num(sub.dlKbps) / 1000).toFixed(0) + " Mbps");
+    setText("#dvSubUl", num(sub.ulKbps) === null ? "—" : (num(sub.ulKbps) / 1000).toFixed(0) + " Mbps");
+  }
+  function loadIdentity() {
+    call("device_identity").then(function (id) {
+      id = id || {};
+      setText("#dvImei", id.imei || "—");
+      setText("#dvSerial", id.serial || "—");
+    }).catch(function () { });
   }
   var _spDiagWired = false;
 
@@ -668,6 +708,144 @@
       .catch(function (e) { toast(e.message || "解锁失败"); });
   }
 
+  /* ---------------- 远程访问 ---------------- */
+  var REMOTE_KEY = "cpe.hosts";
+  var LOCAL_ADDR = "192.168.17.1";
+  function isPrivateHost(h) {
+    return /^192\.168\.|^10\.|^127\.|^172\.(1[6-9]|2\d|3[01])\.|^169\.254\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(String(h || ""));
+  }
+  function loadProfiles() {
+    var list = [];
+    try {
+      var raw = localStorage.getItem(REMOTE_KEY);
+      if (raw) list = JSON.parse(raw) || [];
+    } catch (e) { list = []; }
+    if (!list.some(function (p) { return p.addr === LOCAL_ADDR; })) {
+      list.unshift({ label: "家庭局域网", addr: LOCAL_ADDR });
+    }
+    return list;
+  }
+  function saveProfiles(list) {
+    try { localStorage.setItem(REMOTE_KEY, JSON.stringify(list)); } catch (e) { }
+  }
+  function hostOfState() { return state.host || LOCAL_ADDR; }
+  function hostLabel(h) {
+    h = String(h || "");
+    if (h === LOCAL_ADDR) return "本地";
+    if (/^softbank|^cpe/i.test(h)) return "远程";
+    return isPrivateHost(h.split(":")[0]) ? "内网" : "远程";
+  }
+  function probeHost(addr) {
+    var a = String(addr || "").trim().replace(/\/+$/, "");
+    if (!/^https?:\/\//i.test(a)) a = "http://" + a;
+    return fetch(a + "/ubus", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0", id: 1, method: "call",
+        params: [GUEST, "session", "login", { username: "root", password: state.pass, timeout: 900 }]
+      })
+    }).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }).then(function (j) {
+      var s = j && j.result && j.result[1] && j.result[1].ubus_rpc_session;
+      if (!s) throw new Error("登录未通过");
+      return j.result[1];
+    });
+  }
+  function applyHost(addr) {
+    var a = String(addr || "").trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+    if (!a) throw new Error("请填写地址");
+    state.host = a; state.sid = "";
+    return rpc("session", "login", { username: "root", password: state.pass, timeout: 900 }, GUEST)
+      .then(function (v) {
+        if (!v || !v.ubus_rpc_session) throw new Error("该地址未接受登录");
+        state.sid = v.ubus_rpc_session;
+        try { localStorage.setItem("cpe.host", a); } catch (e) { }
+        setText("#stHost", a);
+        setText("#stRemote", hostLabel(a));
+        refresh(); loadWifi(); loadIdentity();
+      });
+  }
+  function openRemoteSheet() {
+    var list = loadProfiles();
+    var wanIp = "";
+    try {
+      var ov = state.data || {};
+      var w = ov.wan || {};
+      wanIp = w.ipv4 || (w.addresses && w.addresses[0] && w.addresses[0].address) || "";
+    } catch (e) { }
+    if (!wanIp) {
+      var dump = (state.netdump && state.netdump.interface) || [];
+      for (var i = 0; i < dump.length; i++) {
+        var n = String(dump[i].interface || "");
+        if (/modem|wwan|5g/i.test(n)) {
+          var a0 = (dump[i]["ipv4-address"] || [])[0];
+          if (a0 && a0.address) { wanIp = a0.address; break; }
+        }
+      }
+    }
+    var wanState = !wanIp ? "—"
+      : (isPrivateHost(wanIp) ? "运营商内网（需穿透才能外网访问）" : "公网地址");
+    var rows = list.map(function (p) {
+      var cur = p.addr === hostOfState();
+      return '<div class="li sel" data-addr="' + esc(p.addr) + '">' +
+        '<div class="grow"><div style="font-size:14.5px">' + esc(p.label || p.addr) + '</div>' +
+        '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(p.addr) + '</div></div>' +
+        '<span class="badge' + (cur ? ' g' : '') + '">' + (cur ? "当前" : "切换") + '</span></div>';
+    }).join("");
+    var s = openSheet('<h3>远程访问</h3>' +
+      '<div class="card tight">' +
+      '<div class="li"><div class="grow">当前入口</div><div class="r num">' + esc(hostOfState()) + '</div></div>' +
+      '<div class="li"><div class="grow">WAN 地址</div><div class="r num">' + esc(wanIp || "—") + '</div></div>' +
+      '<div class="li"><div class="grow">外网可达性</div><div class="r">' + esc(wanState) + '</div></div>' +
+      '</div>' +
+      '<div class="k" style="margin:14px 4px 8px">入口列表</div>' +
+      '<div class="card tight" id="rmList">' + rows + '</div>' +
+      '<div class="k" style="margin:14px 4px 8px">新增远程入口</div>' +
+      '<input id="rmHost" type="text" placeholder="例如 http://你的域名:8080 或 10.8.0.2" autocomplete="off" spellcheck="false">' +
+      '<div class="btns"><button class="btn ghost" id="rmTest">测试连通</button><button class="btn" id="rmAdd">保存并切换</button></div>' +
+      '<div class="muted" id="rmStat" style="margin-top:10px;min-height:18px">' +
+      '外部网络下先确认已有一条可达通道（如 frp、WireGuard 或运营商的公网入口），再把入口地址填在这里。</div>' +
+      '<div class="btns"><button class="btn gray" id="rmClose">关闭</button></div>');
+    s.querySelector("#rmClose").onclick = closeSheet;
+    var stat = s.querySelector("#rmStat");
+    s.querySelector("#rmList").addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("[data-addr]") : null;
+      if (!b) return;
+      var addr = b.getAttribute("data-addr");
+      stat.textContent = "正在切换到 " + addr + "…";
+      applyHost(addr).then(function () {
+        closeSheet(); toast("已切换到 " + addr);
+      }).catch(function (err) { stat.textContent = "切换失败：" + (err.message || "不可达"); });
+    });
+    s.querySelector("#rmTest").onclick = function () {
+      var a = s.querySelector("#rmHost").value.trim();
+      if (!a) { stat.textContent = "请先填写入口地址"; return; }
+      stat.textContent = "正在测试 " + a + " …";
+      probeHost(a).then(function (d) {
+        stat.textContent = "连通成功：管理会话已建立";
+        stat.style.color = "#0c8f5b";
+      }).catch(function (err) {
+        stat.textContent = "不可达：" + (err.message || "连接失败");
+        stat.style.color = "#c0392b";
+      });
+    };
+    s.querySelector("#rmAdd").onclick = function () {
+      var a = s.querySelector("#rmHost").value.trim();
+      if (!a) { stat.textContent = "请先填写入口地址"; return; }
+      var norm = a.replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+      var list2 = loadProfiles();
+      if (!list2.some(function (p) { return p.addr === norm; })) {
+        list2.push({ label: isPrivateHost(norm.split(":")[0]) ? "远程内网" : "远程", addr: norm });
+        saveProfiles(list2);
+      }
+      stat.textContent = "正在切换…";
+      applyHost(norm).then(function () { closeSheet(); toast("已切换到 " + norm); })
+        .catch(function (err) { stat.textContent = "已保存，但当前切换失败：" + (err.message || "不可达"); });
+    };
+  }
+
   /* ---------------- 交互绑定 ---------------- */
   $("#btnConnect").addEventListener("click", function () {
     var host = ($("#host").value || "").trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
@@ -696,6 +874,7 @@
     refresh();
     readLock();
     loadWifi();
+    loadIdentity();
     startTimer();
   }
 
@@ -711,9 +890,9 @@
       var go = this.dataset.go;
       $$(".tab").forEach(function (t) { t.classList.toggle("on", t.dataset.tab === go); });
       window.scrollTo({ top: 0, behavior: "smooth" });
-      if (go === "connection") loadWifi();
+      if (go === "wifi") loadWifi();
       if (go === "lockband" && !state.lock) readLock();
-      if (go === "speedtest") { loadWifi(); refresh(); }
+      if (go === "device") { refresh(); loadIdentity(); }
     });
   });
 
@@ -758,7 +937,18 @@
   ];
 
   function renderAtPresets() {
-    var box = $("#atPresets"); if (!box) return;
+    var dl = $("#atList");
+    if (dl) {
+      dl.innerHTML = AT_PRESETS.map(function (grp) {
+        return grp.items.map(function (it) {
+          return '<option value="' + esc(it[0]) + '">' + esc(it[0] + " · " + it[1]) + '</option>';
+        }).join("");
+      }).join("");
+    }
+  }
+  renderAtPresets();
+
+  function atPickList() {
     var h = "";
     AT_PRESETS.forEach(function (grp) {
       h += '<div class="atg">' + esc(grp.g) + '</div><div class="atl">';
@@ -768,16 +958,25 @@
       });
       h += '</div>';
     });
-    box.innerHTML = h;
+    return h;
   }
-  renderAtPresets();
+  function openAtPicker() {
+    var s = openSheet('<h3>选择 AT 指令</h3><div class="atpick">' + atPickList() + '</div>' +
+      '<div class="btns"><button class="btn gray" id="apClose">取消</button></div>');
+    s.querySelector("#apClose").onclick = closeSheet;
+    s.querySelector(".atpick").addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("[data-at]") : null;
+      if (!b) return;
+      $("#atCmd").value = b.getAttribute("data-at");
+      closeSheet();
+      toast("已填入，点发送即可执行");
+    });
+  }
 
   function sendAt(cmd, btn) {
     if (!cmd) return;
     $("#atCmd").value = cmd;
     $("#atOut").value = "发送中…";
-    $$("#atPresets [data-at]").forEach(function (b) { b.classList.remove("on"); });
-    if (btn) btn.classList.add("on");
     call("modem_at", { command: cmd, section: "air6" })
       .then(function (d) {
         var raw = d && (d.response !== undefined ? d.response : (d.output !== undefined ? d.output : d.lines));
@@ -793,16 +992,7 @@
       });
   }
 
-  if ($("#atPresets")) {
-    $("#atPresets").addEventListener("click", function (e) {
-      var b = e.target.closest ? e.target.closest("[data-at]") : null;
-      if (!b) return;
-      $$("#atPresets [data-at]").forEach(function (x) { x.classList.remove("on"); });
-      b.classList.add("on");
-      $("#atCmd").value = b.getAttribute("data-at");
-      $("#atCmd").focus();
-    });
-  }
+  if ($("#btnAtPick")) $("#btnAtPick").addEventListener("click", openAtPicker);
   if ($("#atCmd")) {
     $("#atCmd").addEventListener("keydown", function (e) {
       if (e.key === "Enter") { e.preventDefault(); sendAt((this.value || "").trim(), null); this.blur(); }
@@ -817,11 +1007,12 @@
   });
 
   $("#rowApn").addEventListener("click", openApnSheet);
-  $("#rowDevice").addEventListener("click", openDeviceSheet);
+  if ($("#rowDevice")) $("#rowDevice").addEventListener("click", openDeviceSheet);
   $("#rowQuota").addEventListener("click", openQuotaSheet);
   $("#rowSms").addEventListener("click", openSmsSheet);
   $("#rowLog").addEventListener("click", openLogSheet);
   $("#rowDiag").addEventListener("click", openDiagSheet);
+  if ($("#rowRemote")) $("#rowRemote").addEventListener("click", openRemoteSheet);
   if ($("#btnSpDiag")) $("#btnSpDiag").addEventListener("click", openDiagSheet);
   $("#rowOta").addEventListener("click", openOtaSheet);
   $("#rowLogout").addEventListener("click", function () {
@@ -1088,7 +1279,8 @@
         return '<div class="li sel" data-band="' + esc(r.band) + '">' +
           '<div class="grow"><div style="font-size:14.5px">' + esc(bandLabel(r.band)) + '</div>' +
           '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(r.ssid || "—") +
-          ' · ' + esc(SEC_LABELS[r.security] || r.security || "开放") + '</div></div>' +
+          ' · ' + esc(SEC_LABELS[r.security] || r.security || "开放") +
+          (r.channel ? ' · 信道 ' + esc(String(r.channel)) : '') + '</div></div>' +
           '<span class="badge' + (on ? ' g' : '') + '">' + esc(tag) + '</span>' +
           '<svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></div>';
       }).join("");
