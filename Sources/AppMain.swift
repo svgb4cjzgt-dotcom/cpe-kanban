@@ -1,0 +1,281 @@
+import SwiftUI
+import WebKit
+
+// MARK: - 入口
+
+@main
+struct CPEKanbanApp: App {
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+        }
+    }
+}
+
+// MARK: - 根视图
+
+struct RootView: View {
+    @State private var phase: Phase = .loading
+    @State private var reloadToken = 0
+
+    enum Phase { case loading, ready, failed(String) }
+
+    var body: some View {
+        ZStack {
+            Palette.bg.ignoresSafeArea()
+
+            WebContainer(phase: $phase, reloadToken: reloadToken)
+                .ignoresSafeArea()
+
+            switch phase {
+            case .loading:
+                LoadingView()
+            case .failed(let msg):
+                FailureView(message: msg) {
+                    phase = .loading
+                    reloadToken += 1
+                }
+            case .ready:
+                EmptyView()
+            }
+        }
+        .preferredColorScheme(.light)
+    }
+}
+
+// MARK: - 原生请求桥
+
+/// 把 Web 层的接口请求转成原生 URLSession 请求，
+/// 这样 App 内页面（file://）也能访问 http://192.168.17.1，不受跨域限制。
+final class ApiBridge: NSObject, WKScriptMessageHandler {
+    weak var webView: WKWebView?
+    private let session: URLSession
+
+    override init() {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 12
+        cfg.timeoutIntervalForResource = 20
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        session = URLSession(configuration: cfg)
+        super.init()
+    }
+
+    func userContentController(_ userContentController: WKUserContentController,
+                               didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any],
+              let id = body["id"] as? NSNumber,
+              let path = body["path"] as? String else { return }
+
+        let host = (body["host"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "192.168.17.1"
+        let method = (body["method"] as? String) ?? "GET"
+        let payload = (body["body"] as? String) ?? ""
+
+        let urlString = path.hasPrefix("http") ? path : ("http://" + host + path)
+        guard let url = URL(string: urlString) else { return }
+
+        var req = URLRequest(url: url)
+        req.httpMethod = method
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.timeoutInterval = 12
+        if method != "GET", !payload.isEmpty {
+            req.httpBody = payload.data(using: .utf8)
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+
+        session.dataTask(with: req) { [weak self] data, _, error in
+            guard let self else { return }
+            let ok = (error == nil && data != nil)
+            let text = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            DispatchQueue.main.async {
+                let js = "__cpeHostDone(\(id.intValue), \(ok ? "true" : "false"), \(ApiBridge.jsString(text)));"
+                self.webView?.evaluateJavaScript(js, completionHandler: nil)
+            }
+        }.resume()
+    }
+
+    /// 安全地把 Swift 字符串变成 JS 字符串字面量
+    static func jsString(_ s: String) -> String {
+        let data = (try? JSONSerialization.data(withJSONObject: [s], options: [])) ?? Data("[\"\"]".utf8)
+        var json = String(data: data, encoding: .utf8) ?? "[\"\"]"
+        if json.hasPrefix("["), json.hasSuffix("]") {
+            json.removeFirst()
+            json.removeLast()
+        }
+        return json
+    }
+}
+
+// MARK: - WKWebView 包装
+
+struct WebContainer: UIViewRepresentable {
+    @Binding var phase: RootView.Phase
+    let reloadToken: Int
+
+    func makeCoordinator() -> Coordinator { Coordinator(phase: $phase) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let cfg = WKWebViewConfiguration()
+        cfg.allowsInlineMediaPlayback = true
+        cfg.defaultWebpagePreferences.allowsContentJavaScript = true
+
+        let bridge = ApiBridge()
+        cfg.userContentController.add(bridge, name: "cpeHost")
+        context.coordinator.bridge = bridge
+
+        let wv = WKWebView(frame: .zero, configuration: cfg)
+        wv.navigationDelegate = context.coordinator
+        wv.uiDelegate = context.coordinator
+        wv.allowsBackForwardNavigationGestures = false
+        wv.scrollView.contentInsetAdjustmentBehavior = .never
+        wv.isOpaque = false
+        wv.backgroundColor = UIColor(Palette.bg)
+        wv.scrollView.backgroundColor = UIColor(Palette.bg)
+        wv.scrollView.bounces = true
+
+        bridge.webView = wv
+        context.coordinator.webView = wv
+        context.coordinator.loadLocal()
+        return wv
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {
+        if context.coordinator.lastToken != reloadToken {
+            context.coordinator.lastToken = reloadToken
+            context.coordinator.loadLocal()
+        }
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+        var webView: WKWebView?
+        var bridge: ApiBridge?
+        var lastToken = 0
+        private var phase: Binding<RootView.Phase>
+
+        init(phase: Binding<RootView.Phase>) { self.phase = phase }
+
+        func loadLocal() {
+            guard let webView else { return }
+            guard let dir = Bundle.main.url(forResource: "www", withExtension: nil) else {
+                phase.wrappedValue = .failed("App 内置页面缺失")
+                return
+            }
+            let idx = dir.appendingPathComponent("index.html")
+            webView.loadFileURL(idx, allowingReadAccessTo: dir)
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            phase.wrappedValue = .ready
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            phase.wrappedValue = .failed(error.localizedDescription)
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            phase.wrappedValue = .failed(error.localizedDescription)
+        }
+
+        // 页面里如果有 target=_blank 或新窗口，仍在当前 WebView 打开
+        func webView(_ webView: WKWebView,
+                     createWebViewWith configuration: WKWebViewConfiguration,
+                     for navigationAction: WKNavigationAction,
+                     windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if let url = navigationAction.request.url {
+                webView.load(URLRequest(url: url))
+            }
+            return nil
+        }
+    }
+}
+
+// MARK: - 配色
+
+enum Palette {
+    static let bg = Color(red: 0.949, green: 0.957, blue: 0.973)
+    static let ink = Color(red: 0.059, green: 0.090, blue: 0.165)
+    static let ink2 = Color(red: 0.420, green: 0.447, blue: 0.502)
+    static let brand = Color(red: 0.357, green: 0.424, blue: 0.941)
+}
+
+// MARK: - 加载态
+
+struct LoadingView: View {
+    @State private var spin = false
+
+    var body: some View {
+        VStack(spacing: 18) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Palette.brand)
+                    .frame(width: 64, height: 64)
+                    .shadow(color: Palette.brand.opacity(0.32), radius: 14, y: 8)
+                Image(systemName: "chart.bar.fill")
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundColor(.white)
+            }
+
+            Text("正在启动")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(Palette.ink)
+
+            Circle()
+                .trim(from: 0, to: 0.28)
+                .stroke(Palette.brand, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .frame(width: 22, height: 22)
+                .rotationEffect(.degrees(spin ? 360 : 0))
+                .animation(.linear(duration: 0.9).repeatForever(autoreverses: false), value: spin)
+                .onAppear { spin = true }
+        }
+        .padding(28)
+    }
+}
+
+// MARK: - 失败态
+
+struct FailureView: View {
+    let message: String
+    let retry: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Palette.brand)
+                    .frame(width: 64, height: 64)
+                    .shadow(color: Palette.brand.opacity(0.32), radius: 14, y: 8)
+                Image(systemName: "chart.bar.fill")
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundColor(.white)
+            }
+            .padding(.bottom, 22)
+
+            Text("CPE数据看板")
+                .font(.system(size: 24, weight: .bold))
+                .foregroundColor(Palette.ink)
+                .padding(.bottom, 8)
+
+            Text(message)
+                .font(.system(size: 12))
+                .foregroundColor(Palette.ink2.opacity(0.75))
+                .multilineTextAlignment(.center)
+                .lineLimit(3)
+                .padding(.horizontal, 40)
+                .padding(.bottom, 26)
+
+            Button(action: retry) {
+                Text("重试")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(Palette.brand)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .shadow(color: Palette.brand.opacity(0.3), radius: 12, y: 6)
+            }
+            .padding(.horizontal, 28)
+        }
+        .padding(.vertical, 30)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Palette.bg)
+    }
+}
