@@ -815,18 +815,16 @@
       }
     }
     var wanV6 = wanV6FromDump(state.netdump);
-    var wanState = wanV6 ? "公网 IPv6 直连（蜂窝可访问）"
+    var wanState = wanV6 ? "WireGuard 隧道（经 IPv6 承载）"
       : (!wanIp ? "—"
-        : (isPrivateHost(wanIp) ? "运营商内网（需穿透才能外网访问）" : "公网地址"));
+        : (isPrivateHost(wanIp) ? "运营商内网（走 WireGuard 隧道）" : "公网地址"));
     var rows = "";
-    if (wanV6) {
-      var v6addr = "[" + wanV6 + "]";
-      var v6cur = hostOfState() === v6addr;
-      rows += '<div class="li sel" data-addr="' + esc(v6addr) + '">' +
-        '<div class="grow"><div style="font-size:14.5px">公网 IPv6（蜂窝直连）</div>' +
-        '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(wanV6) + '</div></div>' +
-        '<span class="badge' + (v6cur ? ' g' : '') + '">' + (v6cur ? "当前" : "切换") + '</span></div>';
-    }
+    var TG = "10.66.0.1";
+    var tgcur = hostOfState() === TG;
+    rows += '<div class="li sel" data-addr="' + TG + '">' +
+      '<div class="grow"><div style="font-size:14.5px">WireGuard 隧道（需先连 VPN）</div>' +
+      '<div class="muted" style="font-size:11.5px;margin-top:2px">10.66.0.1 · 隧道内地址</div></div>' +
+      '<span class="badge' + (tgcur ? ' g' : '') + '">' + (tgcur ? "当前" : "切换") + '</span></div>';
     rows += list.map(function (p) {
       var cur = p.addr === hostOfState();
       return '<div class="li sel" data-addr="' + esc(p.addr) + '">' +
@@ -837,6 +835,7 @@
     var s = openSheet('<h3>远程访问</h3>' +
       '<div class="card tight">' +
       '<div class="li"><div class="grow">当前入口</div><div class="r num">' + esc(hostOfState()) + '</div></div>' +
+      '<div class="li"><div class="grow">隧道地址</div><div class="r num">10.66.0.1</div></div>' +
       (wanV6 ? '<div class="li"><div class="grow">公网 IPv6</div><div class="r num" style="font-size:11px">' + esc(wanV6) + '</div></div>' : '') +
       '<div class="li"><div class="grow">WAN IPv4</div><div class="r num">' + esc(wanIp || "—") + '</div></div>' +
       '<div class="li"><div class="grow">外网可达性</div><div class="r">' + esc(wanState) + '</div></div>' +
@@ -847,7 +846,7 @@
       '<input id="rmHost" type="text" placeholder="例如 [2409:8a55:7040:a940::658] 或 你的ddns域名" autocomplete="off" spellcheck="false">' +
       '<div class="btns"><button class="btn ghost" id="rmTest">测试连通</button><button class="btn" id="rmAdd">保存并切换</button></div>' +
       '<div class="muted" id="rmStat" style="margin-top:10px;min-height:18px">' +
-      '外部网络优先用上面的公网 IPv6：手机开蜂窝数据直接可连，无需任何穿透服务；只有 IPv4 的网络（部分公司 Wi-Fi）再用 ZeroTier 通道。</div>' +
+      '外网访问：先在 iPhone 上打开 WireGuard 并连上（导入下方二维码配置），再点上面的隧道入口即可。</div>' +
       '<div class="btns"><button class="btn gray" id="rmClose">关闭</button></div>');
     s.querySelector("#rmClose").onclick = closeSheet;
     var stat = s.querySelector("#rmStat");
