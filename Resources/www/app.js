@@ -300,6 +300,7 @@
     renderControls(mnet, cellData);
     setText("#stHost", state.host);
     setText("#stRemote", hostLabel(state.host));
+    renderFlow(tr);
     setText("#stQuota", fmtBytes(num(pick(tr.monthBytes, q.monthBytes))) + " / 月");
     if (ov && ov.board && ov.board.release) {
       setText("#stVersion", "CPE数据看板 1.0 · " + ov.board.release.description);
@@ -846,6 +847,84 @@
     };
   }
 
+  /* ---------------- 流量预警 ---------------- */
+  var QUOTA_KEY = "cpe.quota";
+  var _overNotified = false;
+  function loadQuotaCfg() {
+    var cfg = { gb: 0, warn: 80 };
+    try {
+      var raw = localStorage.getItem(QUOTA_KEY);
+      if (raw) {
+        var o = JSON.parse(raw) || {};
+        cfg.gb = Number(o.gb) || 0;
+        cfg.warn = Number(o.warn) || 80;
+      }
+    } catch (e) { }
+    return cfg;
+  }
+  function saveQuotaCfg(cfg) {
+    try { localStorage.setItem(QUOTA_KEY, JSON.stringify(cfg)); } catch (e) { }
+  }
+  function renderFlow(tr) {
+    var cfg = loadQuotaCfg();
+    var used = num(tr && tr.monthBytes);
+    var fill = $("#flowFill"), tip = $("#flowTip");
+    setText("#stQuotaWarn", cfg.gb > 0 ? (cfg.gb + " GB · " + cfg.warn + "%") : "未设置");
+    if (!fill) return;
+    if (!(cfg.gb > 0)) {
+      setText("#flowTxt", "本月已用 " + fmtBytes(used));
+      setText("#flowPct", "上限未设置");
+      fill.style.width = "0%";
+      fill.className = "";
+      if (tip) { tip.textContent = ""; tip.className = "flowtip"; }
+      return;
+    }
+    var limit = cfg.gb * 1073741824;
+    var pctv = used === null ? 0 : used / limit * 100;
+    var shown = Math.min(100, pctv);
+    fill.style.width = (pctv <= 0.6 && used > 0 ? 0.6 : shown) + "%";
+    fill.className = pctv >= 100 ? "over" : (pctv >= cfg.warn ? "warn" : "");
+    setText("#flowTxt", "本月已用 " + fmtBytes(used) + " / " + cfg.gb + " GB");
+    setText("#flowPct", pctv.toFixed(pctv < 10 ? 1 : 0) + " %");
+    if (tip) {
+      if (pctv >= 100) {
+        tip.className = "flowtip over";
+        tip.textContent = "已超出本月额度 " + fmtBytes(used - limit) + "，建议限制大流量应用或等待套餐重置。";
+        if (!_overNotified) {
+          _overNotified = true;
+          toast("本月流量已超出设定的 " + cfg.gb + " GB 额度");
+        }
+      } else if (pctv >= cfg.warn) {
+        tip.className = "flowtip warn";
+        tip.textContent = "已用到额度的 " + pctv.toFixed(0) + "%，剩余约 " + fmtBytes(Math.max(0, limit - (used || 0))) + "。";
+      } else {
+        tip.className = "flowtip";
+        tip.textContent = "剩余约 " + fmtBytes(Math.max(0, limit - (used || 0))) + " 可用。";
+      }
+    }
+  }
+  function openQuotaWarnSheet() {
+    var cfg = loadQuotaCfg();
+    var s = openSheet('<h3>流量预警</h3>' +
+      '<div class="muted" style="margin-bottom:12px">按月累计流量计算，超过阈值时进度条转黄、超额转红并弹一次提醒。</div>' +
+      '<input id="qGb" type="number" inputmode="decimal" min="0" step="1" placeholder="每月上限（GB，0 表示不限制）" value="' + (cfg.gb || "") + '">' +
+      '<input id="qWarn" type="number" inputmode="numeric" min="1" max="100" step="5" placeholder="接近阈值（%）" value="' + cfg.warn + '" style="margin-top:10px">' +
+      '<div class="btns"><button class="btn gray" id="qCancel">取消</button><button class="btn" id="qSave">保存</button></div>' +
+      '<div class="muted" id="qStat" style="margin-top:10px;min-height:18px"></div>');
+    s.querySelector("#qCancel").onclick = closeSheet;
+    s.querySelector("#qSave").onclick = function () {
+      var gb = Number(s.querySelector("#qGb").value || 0);
+      var warn = Number(s.querySelector("#qWarn").value || 80);
+      if (isNaN(gb) || gb < 0) { s.querySelector("#qStat").textContent = "上限需要是 0 或正数"; return; }
+      if (isNaN(warn) || warn < 1 || warn > 100) { s.querySelector("#qStat").textContent = "阈值请填 1–100"; return; }
+      saveQuotaCfg({ gb: gb, warn: Math.round(warn) });
+      _overNotified = false;
+      closeSheet();
+      toast(gb > 0 ? "已设置 " + gb + " GB 预警" : "已取消流量预警");
+      refresh();
+    };
+  }
+
   /* ---------------- 交互绑定 ---------------- */
   $("#btnConnect").addEventListener("click", function () {
     var host = ($("#host").value || "").trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
@@ -1013,6 +1092,7 @@
   $("#rowLog").addEventListener("click", openLogSheet);
   $("#rowDiag").addEventListener("click", openDiagSheet);
   if ($("#rowRemote")) $("#rowRemote").addEventListener("click", openRemoteSheet);
+  if ($("#rowQuotaWarn")) $("#rowQuotaWarn").addEventListener("click", openQuotaWarnSheet);
   if ($("#btnSpDiag")) $("#btnSpDiag").addEventListener("click", openDiagSheet);
   $("#rowOta").addEventListener("click", openOtaSheet);
   $("#rowLogout").addEventListener("click", function () {
