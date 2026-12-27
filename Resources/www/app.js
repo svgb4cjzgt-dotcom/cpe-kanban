@@ -459,46 +459,60 @@
     return "已锁定（模式 " + mode + "）";
   }
 
+  function freshLockState() {
+    return panelRead("lock_status", { modem: "air6", force: true }).then(function (r) { return panelJob(r, 60000); });
+  }
+
   function applyBandLock(auto) {
     var chosen = $$("#bandGrid .band.on").map(function (e) { return Number(e.dataset.band); });
     if (!auto && !chosen.length) { toast("请先选择要锁定的频段"); return; }
     var op = auto
       ? { rat: "NR", mode: "auto", entries: [], target: "band" }
       : { rat: "NR", mode: "band", entries: chosen.map(function (b) { return { band: b }; }), target: "band" };
-    toast("正在下发锁定配置…");
-    runPanel("lock_prepare", { modem: "air6", operation: op }, 90000)
+    toast("正在核对当前锁定状态…");
+    freshLockState()
+      .then(function () { return runPanel("lock_prepare", { modem: "air6", operation: op }, 90000); })
       .then(function (prep) {
+        toast("正在下发锁定配置…");
         return runPanel("lock_execute", {
           modem: "air6", operation: op,
           revision: prep.revision, confirmation: prep.confirmation
-        }, 320000);
+        }, 330000);
       })
       .then(function (r) {
-        if (!r || r.savedVerified !== true) throw new Error("模组未确认本次锁定");
+        if (!r || r.savedVerified !== true) throw new Error((r && r.note) || "模组未确认本次锁定");
         toast(auto ? "已恢复自动选网" : "频段锁定成功");
         setTimeout(function () { readLock(); refresh(); }, 1200);
       })
-      .catch(function (e) { toast(e.message || "锁定失败"); });
+      .catch(function (e) {
+        toast(e.message || "锁定失败");
+        if (/变化|刷新|conflict/.test(e.message || "")) setTimeout(readLock, 800);
+      });
   }
 
   function applyCellLock() {
     var pci = Number($("#cellPci").value), arfcn = Number($("#cellArfcn").value);
     if (!pci || !arfcn) { toast("请填写 PCI 与 ARFCN"); return; }
-    var op = { rat: "NR", mode: 1, entries: [{ pci: pci, arfcn: arfcn }] };
-    toast("正在下发小区锁定…");
-    runPanel("lock_prepare", { modem: "air6", operation: op }, 90000)
+    var op = { rat: "NR", mode: 1, entries: [{ pci: pci, arfcn: arfcn }], target: "cell" };
+    toast("正在核对当前锁定状态…");
+    freshLockState()
+      .then(function () { return runPanel("lock_prepare", { modem: "air6", operation: op }, 90000); })
       .then(function (prep) {
+        toast("正在下发小区锁定…");
         return runPanel("lock_execute", {
           modem: "air6", operation: op,
           revision: prep.revision, confirmation: prep.confirmation
-        }, 320000);
+        }, 330000);
       })
       .then(function (r) {
-        if (!r || r.savedVerified !== true) throw new Error("模组未确认本次锁定");
+        if (!r || r.savedVerified !== true) throw new Error((r && r.note) || "模组未确认本次锁定");
         toast("小区锁定成功");
         setTimeout(function () { readLock(); refresh(); }, 1200);
       })
-      .catch(function (e) { toast(e.message || "锁定失败，参数可能不被模组接受"); });
+      .catch(function (e) {
+        toast(e.message || "锁定失败，参数可能不被模组接受");
+        if (/变化|刷新|conflict/.test(e.message || "")) setTimeout(readLock, 800);
+      });
   }
 
   function unlockAll() {
@@ -515,12 +529,15 @@
         if (!ops.length) throw new Error("当前已是自动选择");
         return ops.reduce(function (p, op) {
           return p.then(function () {
-            return panelControl("lock_prepare", { modem: "air6", operation: op })
+            return runPanel("lock_prepare", { modem: "air6", operation: op }, 90000)
               .then(function (prep) {
-                return panelControl("lock_execute", {
+                return runPanel("lock_execute", {
                   modem: "air6", operation: op,
                   revision: prep.revision, confirmation: prep.confirmation
-                });
+                }, 330000);
+              })
+              .then(function (r) {
+                if (!r || r.savedVerified !== true) throw new Error((r && r.note) || "模组未确认本次解锁");
               });
           });
         }, Promise.resolve());
@@ -590,29 +607,74 @@
   $("#swFlight").addEventListener("click", function () {
     var on = !this.classList.contains("on");
     this.classList.toggle("on", on);
-    call("mobile_network_save", { action: "save", flight: on ? "1" : "0" })
-      .then(function () { toast(on ? "已开启飞行模式" : "已关闭飞行模式"); })
+    call("mobile_network_save", { action: "flight", flight: on })
+      .then(function () { toast(on ? "已开启飞行模式" : "已关闭飞行模式"); setTimeout(refresh, 2000); })
       .catch(function (e) { toast(e.message || "切换失败"); refresh(); });
   });
 
   $("#selRat").addEventListener("change", function () {
     var v = this.value;
-    call("mobile_network_save", { action: "save", rat: v })
-      .then(function () { toast("网络模式已更新"); setTimeout(refresh, 1500); })
-      .catch(function (e) { toast(e.message || "切换失败"); });
+    call("mobile_network_save", { action: "rat", rat: v })
+      .then(function () { toast("驻网策略已应用，正在重新拨号"); setTimeout(refresh, 4000); })
+      .catch(function (e) { toast(e.message || "切换失败"); refresh(); });
   });
 
-  $("#btnAt").addEventListener("click", function () {
-    var cmd = ($("#atCmd").value || "").trim();
+  /* ---------------- AT 预设与执行 ---------------- */
+  var AT_PRESETS = [
+    { g: "模组信息", items: [
+      ["ATI", "型号"], ["AT+CGMI", "厂商"], ["AT+CGMM", "模块"], ["AT+CGMR", "固件"], ["AT+CGSN", "IMEI"] ] },
+    { g: "网络注册", items: [
+      ["AT+COPS?", "运营商"], ["AT+CEREG?", "4G 注册"], ["AT+C5GREG?", "5G 注册"],
+      ["AT+CGREG?", "GPRS 注册"], ["AT+CGATT?", "附着"], ["AT+CGACT?", "PDP"] ] },
+    { g: "信号与小区", items: [
+      ["AT+CSQ", "信号强度"], ["AT+CESQ", "信号质量"], ["AT+ECELL", "服务小区"] ] },
+    { g: "卡与配置", items: [
+      ["AT+CPIN?", "SIM 卡"], ["AT+CGDCONT?", "APN"], ["AT+CFUN?", "功能模式"], ["AT+CEER", "错误原因"] ] }
+  ];
+
+  function renderAtPresets() {
+    var box = $("#atPresets"); if (!box) return;
+    var h = "";
+    AT_PRESETS.forEach(function (grp) {
+      h += '<div class="atg">' + grp.g + "</div><div class=\"atb\">";
+      grp.items.forEach(function (it) {
+        h += '<button data-at="' + it[0] + '">' + it[1] + "</button>";
+      });
+      h += "</div>";
+    });
+    box.innerHTML = h;
+  }
+  renderAtPresets();
+
+  function sendAt(cmd, btn) {
     if (!cmd) return;
+    $("#atCmd").value = cmd;
     $("#atOut").value = "发送中…";
+    $$("#atPresets button").forEach(function (b) { b.classList.remove("on"); });
+    if (btn) btn.classList.add("on");
     call("modem_at", { command: cmd, section: "air6" })
       .then(function (d) {
-        var out = (d && (d.output || d.lines)) || [];
-        $("#atOut").value = Array.isArray(out) ? out.join("\n") : String(out || "无输出");
+        var raw = d && (d.response !== undefined ? d.response : (d.output !== undefined ? d.output : d.lines));
+        var text = "";
+        if (Array.isArray(raw)) text = raw.join("\n");
+        else if (typeof raw === "string") text = raw;
+        text = String(text || "").replace(/\r\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+        $("#atOut").value = "› " + cmd + "\n\n" + (text || "无输出");
       })
-      .catch(function (e) { $("#atOut").value = "失败：" + (e.message || "AT 通道不可用"); });
-  });
+      .catch(function (e) {
+        $("#atOut").value = "› " + cmd + "\n\n失败：" + (e.message || "AT 通道不可用");
+        toast(e.message || "AT 通道不可用");
+      });
+  }
+
+  if ($("#atPresets")) {
+    $("#atPresets").addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("button[data-at]") : null;
+      if (b) sendAt(b.getAttribute("data-at"), b);
+    });
+  }
+  $("#btnAt").addEventListener("click", function () { sendAt(($("#atCmd").value || "").trim(), null); });
+  $("#btnAtClear").addEventListener("click", function () { $("#atOut").value = ""; });
 
   $("#btnReboot").addEventListener("click", function () {
     if (!confirm("确定重启路由器？网络会中断约 1 分钟。")) return;
@@ -645,8 +707,9 @@
       s.querySelector("#apnCancel").onclick = closeSheet;
       s.querySelector("#apnSave").onclick = function () {
         var v = s.querySelector("#apnVal").value.trim();
-        call("mobile_network_save", { action: "save", apn: v })
-          .then(function () { closeSheet(); toast("APN 已保存"); setTimeout(refresh, 1500); })
+        if (!v) { toast("请填写 APN"); return; }
+        call("mobile_network_save", { action: "profile", automatic: false, apn: v, iptype: String(m.iptype || "3") })
+          .then(function () { closeSheet(); toast("APN 已保存，正在重新拨号"); setTimeout(refresh, 4000); })
           .catch(function (e) { toast(e.message || "保存失败"); });
       };
     }).catch(function (e) { toast(e.message); });
@@ -679,25 +742,26 @@
   }
 
   function openQuotaSheet() {
-    call("cellular", { modem: "air6" }).then(function (c) {
-      var q = (c.radio && c.radio.quota) || c.quota || {};
-      var u = q.usage || {};
+    call("overview").then(function (ov) {
+      var t = ((ov && ov.system) || {}).traffic || {};
       var rows = [
-        ["今日下行", fmtBytes(num(u.todayDownBytes))],
-        ["今日上行", fmtBytes(num(u.todayUpBytes))],
-        ["本月下行", fmtBytes(num(u.monthDownBytes))],
-        ["本月上行", fmtBytes(num(u.monthUpBytes))]
+        ["今日下行", fmtBytes(num(t.todayDownBytes))],
+        ["今日上行", fmtBytes(num(t.todayUpBytes))],
+        ["今日合计", fmtBytes(num(t.todayBytes))],
+        ["本月下行", fmtBytes(num(t.monthDownBytes))],
+        ["本月上行", fmtBytes(num(t.monthUpBytes))],
+        ["本月合计", fmtBytes(num(t.monthBytes))]
       ];
-      var limit = q.limit || {};
       var html = '<h3>流量统计</h3><div class="card tight">' + rows.map(function (x) {
         return '<div class="li"><div class="grow">' + x[0] + '</div><div class="r num">' + x[1] + '</div></div>';
       }).join("") + '</div>';
-      if (limit.monthlyMB || limit.monthlyBytes) {
-        html += '<div class="muted" style="margin:10px 4px">套餐限额 ' + (limit.monthlyMB || fmtBytes(limit.monthlyBytes)) + '</div>';
-      }
+      var extra = [];
+      if (t.nextMonthlyReset) extra.push("下次月结 " + t.nextMonthlyReset);
+      if (t.startedDate) extra.push("统计起始 " + t.startedDate);
+      if (extra.length) html += '<div class="muted" style="margin:10px 4px">' + esc(extra.join(" · ")) + '</div>';
       html += '<div class="btns"><button class="btn gray" id="qsClose">关闭</button></div>';
       openSheet(html).querySelector("#qsClose").onclick = closeSheet;
-    }).catch(function (e) { toast(e.message); });
+    }).catch(function (e) { toast(e.message || "读取失败"); });
   }
 
   function openSmsSheet() {
@@ -727,33 +791,73 @@
           '<div class="muted" style="margin-top:5px;color:var(--ink)">' + esc(m.content || m.text || "") + '</div></div>';
       }).join("");
     }).catch(function (e) {
-      s.querySelector("#smsBox").innerHTML = '<div class="muted" style="text-align:center;padding:16px">' + esc(e.message || "短信不可用") + '</div>';
+      var msg = e.message || "短信不可用";
+      var hint = /SIM|识别|initializing/i.test(msg) ? "这是模组的短信通道状态，不影响上网、信号与锁频。" : "";
+      s.querySelector("#smsBox").innerHTML = '<div class="muted" style="text-align:center;padding:16px;line-height:1.7">' + esc(msg) +
+        (hint ? '<br><span style="font-size:11.5px;opacity:.75">' + esc(hint) + '</span>' : '') + '</div>' +
+        '<div class="btns"><button class="btn ghost" id="smsRetry">重新读取</button></div>';
+      var rb = s.querySelector("#smsRetry");
+      if (rb) rb.onclick = function () { closeSheet(); openSmsSheet(); };
     });
   }
 
   function openLogSheet() {
-    var s = openSheet('<h3>系统日志</h3><textarea id="logBox" readonly style="min-height:280px">读取中…</textarea>' +
-      '<div class="btns"><button class="btn gray" id="lgClose">关闭</button></div>');
+    var s = openSheet('<h3>系统日志</h3><div class="muted" style="margin-bottom:8px">设备最近的内核与系统记录。</div>' +
+      '<textarea id="logBox" readonly style="min-height:300px">读取中…</textarea>' +
+      '<div class="btns"><button class="btn ghost" id="lgRefresh">刷新</button><button class="btn gray" id="lgClose">关闭</button></div>');
     s.querySelector("#lgClose").onclick = closeSheet;
-    call("system_log").then(function (d) {
-      var txt = typeof d === "string" ? d : (d && (d.log || d.text || d.lines)) || "";
-      if (Array.isArray(txt)) txt = txt.join("\n");
-      s.querySelector("#logBox").value = txt || "暂无日志";
-    }).catch(function (e) { s.querySelector("#logBox").value = "读取失败：" + (e.message || ""); });
+    function load() {
+      var box = s.querySelector("#logBox");
+      box.value = "读取中…";
+      call("system_log", { lines: 200 }).then(function (d) {
+        var e = (d && d.entries) || null, text = "";
+        if (Array.isArray(e)) {
+          text = e.map(function (r) {
+            var t = r.time ? new Date(Number(r.time)).toTimeString().slice(0, 8) : "";
+            var lv = r.level !== undefined ? "[" + r.level + "]" : "";
+            return (t ? t + " " : "") + lv + (r.source ? "[" + r.source + "] " : "") + (r.message || "");
+          }).join("\n");
+        } else if (typeof d === "string") {
+          text = d;
+        } else if (d) {
+          var x = d.log || d.text || d.lines || "";
+          text = Array.isArray(x) ? x.join("\n") : String(x);
+        }
+        box.value = text || "暂无日志";
+      }).catch(function (err) { box.value = "读取失败：" + (err.message || ""); });
+    }
+    load();
+    s.querySelector("#lgRefresh").onclick = load;
   }
 
   function openDiagSheet() {
-    var s = openSheet('<h3>网络诊断</h3><div class="muted" style="margin-bottom:10px">在设备上执行一次连通性检查。</div>' +
+    var s = openSheet('<h3>网络诊断</h3><div class="muted" style="margin-bottom:10px">在设备上逐项检查连通性。</div>' +
       '<div id="diagOut" class="muted"></div>' +
       '<div class="btns"><button class="btn" id="diagRun">开始诊断</button><button class="btn gray" id="dgClose">关闭</button></div>');
     s.querySelector("#dgClose").onclick = closeSheet;
+    var PLAN = [["local", "本机网络"], ["ipv4", "IPv4 主目标"], ["dns", "域名解析"], ["https", "网页访问"]];
     s.querySelector("#diagRun").onclick = function () {
-      s.querySelector("#diagOut").textContent = "正在执行…";
-      call("diagnostics").then(function (cap) {
-        return call("diagnostic_run", { id: "ping" });
-      }).then(function (r) {
-        s.querySelector("#diagOut").textContent = typeof r === "string" ? r : JSON.stringify(r, null, 2).slice(0, 1500);
-      }).catch(function (e) { s.querySelector("#diagOut").textContent = "失败：" + (e.message || ""); });
+      var out = s.querySelector("#diagOut");
+      var btn = s.querySelector("#diagRun");
+      btn.disabled = true;
+      out.innerHTML = PLAN.map(function (p) {
+        return '<div class="li"><div class="grow">' + p[1] + '</div><div class="r" id="dg_' + p[0] + '">检测中</div></div>';
+      }).join("");
+      var i = 0;
+      function step() {
+        if (i >= PLAN.length) { btn.disabled = false; out.innerHTML += '<div class="muted" style="margin-top:8px">诊断完成</div>'; return; }
+        var id = PLAN[i][0], row = s.querySelector("#dg_" + id);
+        call("diagnostic_run", { id: id }).then(function (r) {
+          var txt = "正常";
+          if (r && r.passed === false) txt = r.outcome === "unreachable" ? "不可达" : (r.outcome === "timeout" ? "超时" : "异常");
+          else if (r && r.rtt_ms !== undefined) txt = "正常 · " + Math.round(r.rtt_ms) + " ms";
+          if (r && r.loss_pct > 0) txt += " · 丢包 " + r.loss_pct + "%";
+          row.textContent = txt;
+          row.style.color = (r && r.passed === false) ? "#c0392b" : "";
+        }).catch(function (e) { row.textContent = e.message || "失败"; row.style.color = "#c0392b"; })
+          .then(function () { i++; step(); });
+      }
+      step();
     };
   }
 
@@ -774,29 +878,115 @@
   }
 
   /* ---------------- Wi-Fi ---------------- */
+  var SEC_LABELS = { none: "开放", owe: "增强开放 OWE", psk2: "WPA2", "sae-mixed": "WPA2/WPA3", sae: "WPA3" };
+  function bandLabel(b) { return { "2g": "2.4 GHz", "5g": "5 GHz", "6g": "6 GHz" }[b] || b || "无线"; }
+  function hex32() {
+    var s = "", i;
+    if (window.crypto && crypto.getRandomValues) {
+      var a = new Uint8Array(16); crypto.getRandomValues(a);
+      for (i = 0; i < 16; i++) s += ("0" + a[i].toString(16)).slice(-2);
+      return s;
+    }
+    for (i = 0; i < 32; i++) s += Math.floor(Math.random() * 16).toString(16);
+    return s;
+  }
+
+  function waitConfig(id, first, labelEl) {
+    var deadline = Date.now() + 90000;
+    return new Promise(function (resolve, reject) {
+      (function tick(st) {
+        var state = st && st.state;
+        if (state === "applied" || state === "saved") return resolve({ ok: true, state: state });
+        if (state === "unverified") return resolve({ ok: true, state: state });
+        if (state === "failed" || state === "partial") return reject(new Error((st && st.message) || "设置未生效"));
+        if (Date.now() > deadline) return reject(new Error("等待设备确认超时，请稍后查看无线状态"));
+        if (labelEl && st && st.message) labelEl.textContent = st.message;
+        setTimeout(function () {
+          call("config_status", { id: id }).then(function (n) { tick(n); }).catch(function () { tick(null); });
+        }, 1000);
+      })(first);
+    });
+  }
+
   function loadWifi() {
     var box = $("#wifiList"); if (!box) return;
-    call("wifi_radios").then(function (d) {
-      var radios = d.radios || d.bands || d || [];
-      if (!Array.isArray(radios)) radios = [];
-      if (!radios.length) { box.innerHTML = '<div class="li"><div class="grow muted">暂无无线信息</div></div>'; return; }
-      box.innerHTML = radios.map(function (r) {
-        var bandName = { "2g": "2.4 GHz", "5g": "5 GHz", "6g": "6 GHz" }[r.band] || r.band || "无线";
-        var ifs = r.interfaces || [];
-        var it = ifs[0] || {};
-        var cfg = it.config || {};
-        var ssid = it.ssid || cfg.ssid || r.ssid || "—";
-        var up = !(it.disabled === true || cfg.disabled === true || r.disabled === true);
-        var extra = [];
-        if (r.channel) extra.push("信道 " + r.channel);
-        if (it.mode || r.mode) extra.push(it.mode || r.mode);
-        return '<div class="li"><div class="grow"><div style="font-size:14.5px">' + esc(bandName) + '</div>' +
-          '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(ssid) +
-          (extra.length ? ' · ' + esc(extra.join(" · ")) : '') + '</div></div>' +
-          '<span class="badge' + (up ? ' g' : '') + '">' + (up ? "已开启" : "已关闭") + '</span></div>';
+    call("wireless").then(function (d) {
+      var rows = Array.isArray(d) ? d : ((d && (d.profiles || d.radios)) || []);
+      if (!rows.length) { box.innerHTML = '<div class="li"><div class="grow muted">暂无无线信息</div></div>'; return; }
+      box.innerHTML = rows.map(function (r) {
+        var on = r.enabled === true && r.region_blocked !== true;
+        var tag = r.region_blocked ? "本地区停用" : (on ? "已开启" : "已关闭");
+        return '<div class="li sel" data-band="' + esc(r.band) + '">' +
+          '<div class="grow"><div style="font-size:14.5px">' + esc(bandLabel(r.band)) + '</div>' +
+          '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(r.ssid || "—") +
+          ' · ' + esc(SEC_LABELS[r.security] || r.security || "开放") + '</div></div>' +
+          '<span class="badge' + (on ? ' g' : '') + '">' + esc(tag) + '</span>' +
+          '<svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></div>';
       }).join("");
     }).catch(function (e) {
       box.innerHTML = '<div class="li"><div class="grow muted">' + esc(e.message || "读取失败") + '</div></div>';
+    });
+  }
+
+  function openWifiSheet(band) {
+    call("wireless").then(function (d) {
+      var rows = Array.isArray(d) ? d : ((d && (d.profiles || d.radios)) || []);
+      var r = null;
+      for (var i = 0; i < rows.length; i++) if (rows[i].band === band) r = rows[i];
+      if (!r) { toast("未找到该频段"); return; }
+      if (r.region_blocked) { toast("当前地区停用该频段"); return; }
+      var opts = ["psk2", "sae-mixed", "sae", "owe", "none"].map(function (v) {
+        return '<option value="' + v + '"' + (r.security === v ? " selected" : "") + '>' + SEC_LABELS[v] + '</option>';
+      }).join("");
+      var s = openSheet('<h3>' + esc(bandLabel(band)) + ' Wi-Fi</h3>' +
+        '<div class="muted" style="margin-bottom:12px">改名或改密码后无线会重启约 20 秒，已连设备需要重新输入新密码。</div>' +
+        '<input id="wSsid" type="text" maxlength="32" value="' + esc(r.ssid || "") + '" placeholder="Wi-Fi 名称">' +
+        '<select id="wSec" style="margin-top:10px">' + opts + '</select>' +
+        '<input id="wKey" type="password" placeholder="新密码（留空则不修改）" style="margin-top:10px">' +
+        '<div class="muted" style="font-size:11.5px;margin-top:6px">密码 8–63 位；WPA3/WPA2 通用建议 10 位以上。</div>' +
+        '<div class="btns"><button class="btn gray" id="wCancel">取消</button><button class="btn" id="wSave">保存</button></div>' +
+        '<div class="muted" id="wStat" style="margin-top:10px;min-height:18px"></div>');
+      var secSel = s.querySelector("#wSec"), keyIn = s.querySelector("#wKey"), stat = s.querySelector("#wStat");
+      function syncKey() {
+        var open = secSel.value === "none";
+        keyIn.disabled = open;
+        keyIn.placeholder = open ? "开放网络无需密码" : "新密码（留空则不修改）";
+      }
+      secSel.onchange = syncKey; syncKey();
+      s.querySelector("#wCancel").onclick = closeSheet;
+      s.querySelector("#wSave").onclick = function () {
+        var ssid = s.querySelector("#wSsid").value.trim();
+        var sec = secSel.value;
+        var key = keyIn.value;
+        var btn = s.querySelector("#wSave");
+        if (!ssid) { toast("请填写 Wi-Fi 名称"); return; }
+        if (ssid.length > 32) { toast("名称最多 32 字节"); return; }
+        if (sec !== "none" && sec !== "owe" && key && (key.length < 8 || key.length > 63)) { toast("密码需 8–63 位"); return; }
+        if (ssid === r.ssid && sec === r.security && !key) { toast("没有改动"); return; }
+        var payload = { section: r.section, ssid: ssid, security: sec, key: key, revision: r.revision, peer_revision: "" };
+        var tid = hex32();
+        btn.disabled = true;
+        stat.textContent = "正在提交并应用…";
+        call("config_submit", { id: tid, kind: "wifi", payload: JSON.stringify(payload), revision: r.config_revision })
+          .then(function (st) { return waitConfig(tid, st, stat); })
+          .then(function (res) {
+            stat.textContent = res.state === "unverified" ? "已写入，生效待确认" : "设置成功";
+            toast("Wi-Fi 设置已保存");
+            setTimeout(function () { closeSheet(); refresh(); loadWifi(); }, 1200);
+          })
+          .catch(function (e) {
+            btn.disabled = false;
+            stat.textContent = "";
+            toast(e.message || "保存失败");
+          });
+      };
+    }).catch(function (e) { toast(e.message || "读取失败"); });
+  }
+
+  if ($("#wifiList")) {
+    $("#wifiList").addEventListener("click", function (e) {
+      var row = e.target.closest ? e.target.closest("[data-band]") : null;
+      if (row) openWifiSheet(row.getAttribute("data-band"));
     });
   }
 
