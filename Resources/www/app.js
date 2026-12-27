@@ -164,8 +164,10 @@
       call("mobile_network_status").catch(function () { return null; }),
       call("aggregation").catch(function () { return null; }),
       call("device_identity").catch(function () { return null; }),
-      rpc("network.interface", "dump", {}).catch(function () { return null; })
+      rpc("network.interface", "dump", {}).catch(function () { return null; }),
+      call("client_access").catch(function () { return null; })
     ]).then(function (res) {
+      if (res[6]) applyPauseData(res[6]);
       if (res[0]) state.data = res[0];
       if (res[1]) state.cell = res[1];
       state.netdump = res[5];
@@ -358,7 +360,68 @@
     setText("#nbMeta", arr.length + " 个邻区 · 按 RSRP 排序");
   }
 
+  /* ---------------- 禁网（暂停上网） ---------------- */
+  var PAUSE = { map: {}, rev: null, canPause: true };
+  var LAST_DEVS = [];
+  function applyPauseData(d) {
+    var p = (d && d.data) || d || {};
+    PAUSE.rev = p.revision || null;
+    PAUSE.canPause = p.can_pause !== false;
+    PAUSE.map = {};
+    var arr = p.paused || [];
+    for (var i = 0; i < arr.length; i++) {
+      var r = arr[i];
+      if (r && r.mac) PAUSE.map[String(r.mac).toUpperCase()] = r;
+    }
+  }
+  function loadPause() {
+    return call("client_access").then(function (d) {
+      applyPauseData(d);
+      if (LAST_DEVS.length) renderClients(LAST_DEVS);
+      return PAUSE;
+    }).catch(function () { return PAUSE; });
+  }
+  function togglePause(mac, name, btn) {
+    if (!mac) return;
+    var paused = !!PAUSE.map[String(mac).toUpperCase()];
+    if (btn.disabled) return;
+    btn.disabled = true;
+    function submit() {
+      var payload = { mac: mac, paused: !paused };
+      if (!paused && name && name !== mac) payload.name = String(name).slice(0, 64);
+      var tid = hex32();
+      btn.textContent = "处理中…";
+      call("config_submit", { id: tid, kind: "client_access", payload: JSON.stringify(payload), revision: PAUSE.rev })
+        .then(function (st) { return waitConfig(tid, st, null); })
+        .then(function () {
+          toast(paused ? "已恢复该设备上网" : "已禁止该设备上网");
+          return loadPause();
+        })
+        .catch(function (e) {
+          var msg = e.message || "操作失败";
+          if (/busy|待确认|未明/.test(msg)) {
+            toast("上一次操作还在确认，稍后自动重试");
+            setTimeout(function () {
+              loadPause().then(function () { btn.disabled = false; togglePause(mac, name, btn); });
+            }, 4500);
+            return;
+          }
+          toast(msg);
+        })
+        .then(function () { btn.disabled = false; btn.textContent = paused ? "禁网" : "已禁网"; });
+    }
+    if (!PAUSE.rev) {
+      loadPause().then(function () {
+        if (!PAUSE.rev) { btn.disabled = false; toast("暂时读不到访问策略，请稍后重试"); return; }
+        submit();
+      });
+      return;
+    }
+    submit();
+  }
+
   function renderClients(devs) {
+    LAST_DEVS = devs || [];
     var box = $("#clientList"); if (!box) return;
     if (!devs || !devs.length) {
       box.innerHTML = '<div class="li" style="justify-content:center"><span class="muted">当前没有在线设备</span></div>';
@@ -370,10 +433,13 @@
       var name = d.name || d.hostname || "未知设备";
       var ip = d.ip || (d.ips && d.ips[0]) || "—";
       var band = d.band === "5g" ? "5G" : (d.band === "2g" ? "2.4G" : "");
+      var macU = String(d.mac || "").toUpperCase();
+      var paused = !!PAUSE.map[macU];
       html += '<div class="li"><div class="grow">' +
-        '<div style="font-size:14.5px">' + esc(name) + '</div>' +
+        '<div style="font-size:14.5px">' + esc(name) + (paused ? ' <span class="badge" style="font-size:10.5px">已禁网</span>' : '') + '</div>' +
         '<div class="muted" style="font-size:11.5px;margin-top:2px">' + ip + ' · ' + (d.mac || "") + (band ? " · " + band : "") + '</div>' +
         '</div>' +
+        (d.mac ? '<button class="pbtn' + (paused ? ' on' : '') + '" data-pause="' + esc(d.mac) + '" data-name="' + esc(name) + '"' + (PAUSE.canPause === false && !paused ? ' disabled' : '') + '>' + (paused ? "恢复" : "禁网") + '</button>' : '') +
         (d.online === false ? '<span class="badge" style="font-size:11px">离线</span>' : '') +
         '</div>';
     }
@@ -939,7 +1005,8 @@
         return '<option value="' + v + '"' + (r.security === v ? " selected" : "") + '>' + SEC_LABELS[v] + '</option>';
       }).join("");
       var s = openSheet('<h3>' + esc(bandLabel(band)) + ' Wi-Fi</h3>' +
-        '<div class="muted" style="margin-bottom:12px">改名或改密码后无线会重启约 20 秒，已连设备需要重新输入新密码。</div>' +
+        '<label class="wrow"><span>启用这个频段</span><input id="wEn" type="checkbox"' + (r.enabled ? ' checked' : '') + '></label>' +
+        '<div class="muted" style="margin-bottom:12px">关闭后该频段的无线会停止广播，已连设备会掉线；改名或改密码后无线会重启约 20 秒。</div>' +
         '<input id="wSsid" type="text" maxlength="32" value="' + esc(r.ssid || "") + '" placeholder="Wi-Fi 名称">' +
         '<select id="wSec" style="margin-top:10px">' + opts + '</select>' +
         '<input id="wKey" type="password" placeholder="新密码（留空则不修改）" style="margin-top:10px">' +
@@ -958,17 +1025,26 @@
         var ssid = s.querySelector("#wSsid").value.trim();
         var sec = secSel.value;
         var key = keyIn.value;
+        var enBox = s.querySelector("#wEn");
+        var enabled = !!(enBox && enBox.checked);
         var btn = s.querySelector("#wSave");
         if (!ssid) { toast("请填写 Wi-Fi 名称"); return; }
         if (ssid.length > 32) { toast("名称最多 32 字节"); return; }
         if (sec !== "none" && sec !== "owe" && key && (key.length < 8 || key.length > 63)) { toast("密码需 8–63 位"); return; }
-        if (ssid === r.ssid && sec === r.security && !key) { toast("没有改动"); return; }
-        var payload = { section: r.section, ssid: ssid, security: sec, key: key, revision: r.revision, peer_revision: "" };
-        var tid = hex32();
+        if (ssid === r.ssid && sec === r.security && !key && enabled === (r.enabled === true)) { toast("没有改动"); return; }
         btn.disabled = true;
-        stat.textContent = "正在提交并应用…";
-        call("config_submit", { id: tid, kind: "wifi", payload: JSON.stringify(payload), revision: r.config_revision })
-          .then(function (st) { return waitConfig(tid, st, stat); })
+        stat.textContent = "正在读取当前配置…";
+        call("wireless").then(function (wd) {
+          var rows2 = Array.isArray(wd) ? wd : ((wd && (wd.profiles || wd.radios)) || []);
+          var cur = null;
+          for (var j = 0; j < rows2.length; j++) if (rows2[j].band === band) cur = rows2[j];
+          if (!cur) throw new Error("未找到该频段");
+          var payload = { section: cur.section, enabled: enabled, ssid: ssid, security: sec, key: key, revision: cur.revision, peer_revision: "" };
+          var tid = hex32();
+          stat.textContent = "正在提交并应用…";
+          return call("config_submit", { id: tid, kind: "wifi", payload: JSON.stringify(payload), revision: cur.config_revision })
+            .then(function (st) { return waitConfig(tid, st, stat); });
+        })
           .then(function (res) {
             stat.textContent = res.state === "unverified" ? "已写入，生效待确认" : "设置成功";
             toast("Wi-Fi 设置已保存");
@@ -977,10 +1053,21 @@
           .catch(function (e) {
             btn.disabled = false;
             stat.textContent = "";
-            toast(e.message || "保存失败");
+            var m = e.message || "保存失败";
+            if (/conflict/i.test(m)) m = "配置刚被改动，请关闭后重新打开再保存";
+            toast(m);
           });
       };
     }).catch(function (e) { toast(e.message || "读取失败"); });
+  }
+
+  if ($("#clientList")) {
+    $("#clientList").addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("[data-pause]") : null;
+      if (!b) return;
+      e.stopPropagation();
+      togglePause(b.getAttribute("data-pause"), b.getAttribute("data-name") || "", b);
+    });
   }
 
   if ($("#wifiList")) {
