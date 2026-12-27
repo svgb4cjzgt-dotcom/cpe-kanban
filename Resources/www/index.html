@@ -203,8 +203,20 @@ nav.tabbar button.on{color:var(--brand)}
 .chan+.chan{border-top:1px solid var(--line)}
 .chan b{font-weight:600}
 .chan span{color:var(--ink3);font-size:12px}
-/* AT：输入框内嵌预设选择 */
-.atbox{position:relative;margin-top:10px}
+/* 流量预警进度 */
+.flow{margin-top:16px}
+.flowtop{display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+  font-size:11.5px;color:var(--ink3)}
+.flowtop b{font-weight:650;color:var(--ink)}
+.flowbar{height:8px;border-radius:99px;background:#eceff6;overflow:hidden;margin-top:7px}
+.flowbar i{display:block;height:100%;width:0;border-radius:99px;background:var(--brand);
+  transition:width .45s ease,background .3s}
+.flowbar i.warn{background:#f59e0b}
+.flowbar i.over{background:#ef4444}
+.flowtip{margin-top:7px;font-size:11.5px;line-height:1.5}
+.flowtip.warn{color:#b45309}
+.flowtip.over{color:#c0392b}
+/* AT：输入框内嵌预设选择 */.atbox{position:relative;margin-top:10px}
 .atbox input{margin-top:0;padding-right:46px}
 .atbox #btnAtPick{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:34px;height:34px;
   border:0;background:#f1f5fb;border-radius:9px;display:grid;place-items:center;color:var(--ink3)}
@@ -277,6 +289,11 @@ nav.tabbar button.on{color:var(--brand)}
         <div class="row">
           <div class="grow"><div class="k">本月下行</div><div class="v num" id="ovMRx">—</div></div>
           <div class="grow"><div class="k">本月上行</div><div class="v num" id="ovMTx">—</div></div>
+        </div>
+        <div class="flow">
+          <div class="flowtop"><span id="flowTxt">本月流量 —</span><span id="flowPct">—</span></div>
+          <div class="flowbar"><i id="flowFill"></i></div>
+          <div class="flowtip" id="flowTip"></div>
         </div>
       </div>
 
@@ -433,6 +450,8 @@ nav.tabbar button.on{color:var(--brand)}
 
       <div class="card tight">
         <div class="li sel" id="rowRemote"><div class="grow">远程访问</div><div class="r" id="stRemote">本地</div>
+          <svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></div>
+        <div class="li sel" id="rowQuotaWarn"><div class="grow">流量预警</div><div class="r" id="stQuotaWarn">未设置</div>
           <svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></div>
         <div class="li sel" id="rowLog"><div class="grow">诊断与日志</div>
           <svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></div>
