@@ -855,11 +855,16 @@
     Promise.all([
       call("device_identity").catch(function () { return null; }),
       call("overview").catch(function () { return null; }),
-      call("ota_status").catch(function () { return null; })
+      call("ota_status").catch(function () { return null; }),
+      call("cellular", { modem: "air6" }).catch(function () { return null; })
     ]).then(function (r) {
-      var id = r[0] || {}, ov = r[1] || {}, ota = r[2] || {};
+      var id = r[0] || {}, ov = r[1] || {}, ota = r[2] || {}, cell = r[3] || {};
       var b = ov.board || {};
       var rel = b.release || {};
+      var rad = (cell && cell.radio) || {};
+      var sub = rad.subscription || {};
+      var sysOv2 = (ov && ov.system) || {};
+      var rates = sysOv2.rates || {};
       var rows = [
         ["设备型号", b.model || "SoftBank Air6"],
         ["主机名", b.hostname || "—"],
@@ -869,11 +874,37 @@
         ["序列号", id.serial || "—"],
         ["LAN MAC", id.lan_mac || "—"],
         ["WAN MAC", id.wan_mac || "—"],
-        ["运行时长", fmtUptime(num(ov.uptime))]
+        ["运行时长", fmtUptime(num(sysOv2.uptime !== undefined ? sysOv2.uptime : ov.uptime))]
       ];
-      openSheet('<h3>设备信息</h3><div class="card tight">' + rows.map(function (x) {
-        return '<div class="li"><div class="grow">' + x[0] + '</div><div class="r num">' + esc(x[1]) + '</div></div>';
-      }).join("") + '</div><div class="btns"><button class="btn gray" id="dsClose">关闭</button></div>').querySelector("#dsClose").onclick = closeSheet;
+      function mbps(bps) {
+        var v = num(bps);
+        if (v === null) return "—";
+        var m = v * 8 / 1e6;
+        return (m >= 100 ? m.toFixed(0) : m.toFixed(1)) + " Mbps";
+      }
+      var simRows = [
+        ["SIM 状态", rad.simReady === true ? "已就绪" : (rad.simReady === false ? "未检测到 SIM" : "—")],
+        ["运营商", rad.operator || "—"],
+        ["网络制式", rad.networkGeneration || "—"],
+        ["接入点 APN", sub.apn || "—"],
+        ["签约下行", num(sub.dlKbps) === null ? "—" : (num(sub.dlKbps) / 1000).toFixed(0) + " Mbps"],
+        ["签约上行", num(sub.ulKbps) === null ? "—" : (num(sub.ulKbps) / 1000).toFixed(0) + " Mbps"]
+      ];
+      var speedRows = [
+        ["实时下行", mbps(rates.downloadBytesPerSecond)],
+        ["实时上行", mbps(rates.uploadBytesPerSecond)],
+        ["今日流量", fmtBytes(num((sysOv2.traffic || {}).todayBytes))],
+        ["本月流量", fmtBytes(num((sysOv2.traffic || {}).monthBytes))]
+      ];
+      function card(title, list) {
+        return '<div class="k" style="margin:16px 4px 8px">' + title + '</div><div class="card tight">' +
+          list.map(function (x) {
+            return '<div class="li"><div class="grow">' + x[0] + '</div><div class="r num">' + esc(x[1]) + '</div></div>';
+          }).join("") + '</div>';
+      }
+      openSheet('<h3>设备信息</h3>' + card("设备", rows) + card("SIM 卡", simRows) + card("速率", speedRows) +
+        '<div class="btns"><button class="btn gray" id="dsClose">关闭</button></div>')
+        .querySelector("#dsClose").onclick = closeSheet;
     }).catch(function (e) { toast(e.message); });
   }
 
