@@ -688,25 +688,27 @@
   /* ---------------- AT 预设与执行 ---------------- */
   var AT_PRESETS = [
     { g: "模组信息", items: [
-      ["ATI", "型号"], ["AT+CGMI", "厂商"], ["AT+CGMM", "模块"], ["AT+CGMR", "固件"], ["AT+CGSN", "IMEI"] ] },
+      ["ATI", "模组型号"], ["AT+CGMI", "厂商"], ["AT+CGMM", "模块名"], ["AT+CGMR", "固件版本"], ["AT+CGSN", "IMEI"] ] },
     { g: "网络注册", items: [
-      ["AT+COPS?", "运营商"], ["AT+CEREG?", "4G 注册"], ["AT+C5GREG?", "5G 注册"],
-      ["AT+CGREG?", "GPRS 注册"], ["AT+CGATT?", "附着"], ["AT+CGACT?", "PDP"] ] },
+      ["AT+COPS?", "当前运营商"], ["AT+CREG?", "2G/3G 注册"], ["AT+CEREG?", "4G 注册"], ["AT+C5GREG?", "5G 注册"],
+      ["AT+CGREG?", "GPRS 注册"], ["AT+CGATT?", "附着状态"], ["AT+CGACT?", "PDP 状态"] ] },
     { g: "信号与小区", items: [
       ["AT+CSQ", "信号强度"], ["AT+CESQ", "信号质量"], ["AT+ECELL", "服务小区"] ] },
     { g: "卡与配置", items: [
-      ["AT+CPIN?", "SIM 卡"], ["AT+CGDCONT?", "APN"], ["AT+CFUN?", "功能模式"], ["AT+CEER", "错误原因"] ] }
+      ["AT+CPIN?", "SIM 卡状态"], ["AT+CGDCONT?", "APN 配置"], ["AT+CFUN?", "功能模式"],
+      ["AT+CEER", "最近错误原因"], ["AT+CMEE?", "错误提示格式"] ] }
   ];
 
   function renderAtPresets() {
     var box = $("#atPresets"); if (!box) return;
     var h = "";
     AT_PRESETS.forEach(function (grp) {
-      h += '<div class="atg">' + grp.g + "</div><div class=\"atb\">";
+      h += '<div class="atg">' + esc(grp.g) + '</div><div class="atl">';
       grp.items.forEach(function (it) {
-        h += '<button data-at="' + it[0] + '">' + it[1] + "</button>";
+        h += '<div class="atli" data-at="' + esc(it[0]) + '"><code>' + esc(it[0]) +
+          '</code><span>' + esc(it[1]) + '</span></div>';
       });
-      h += "</div>";
+      h += '</div>';
     });
     box.innerHTML = h;
   }
@@ -716,7 +718,7 @@
     if (!cmd) return;
     $("#atCmd").value = cmd;
     $("#atOut").value = "发送中…";
-    $$("#atPresets button").forEach(function (b) { b.classList.remove("on"); });
+    $$("#atPresets [data-at]").forEach(function (b) { b.classList.remove("on"); });
     if (btn) btn.classList.add("on");
     call("modem_at", { command: cmd, section: "air6" })
       .then(function (d) {
@@ -735,7 +737,7 @@
 
   if ($("#atPresets")) {
     $("#atPresets").addEventListener("click", function (e) {
-      var b = e.target.closest ? e.target.closest("button[data-at]") : null;
+      var b = e.target.closest ? e.target.closest("[data-at]") : null;
       if (b) sendAt(b.getAttribute("data-at"), b);
     });
   }
