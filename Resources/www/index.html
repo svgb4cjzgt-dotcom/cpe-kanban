@@ -168,6 +168,14 @@ nav.tabbar button{flex:1;border:0;background:none;display:flex;flex-direction:co
 nav.tabbar button svg{width:23px;height:23px;stroke:currentColor;stroke-width:1.75;fill:none;
   stroke-linecap:round;stroke-linejoin:round}
 nav.tabbar button.on{color:var(--brand)}
+
+/* AT 预设 */
+.atg{font-size:11.5px;font-weight:600;color:var(--ink3);letter-spacing:.03em;margin:14px 0 7px}
+.atb{display:flex;flex-wrap:wrap;gap:7px}
+.atb button{border:0;background:var(--brand-soft);color:var(--brand);font-size:12px;font-weight:650;
+  padding:8px 11px;border-radius:9px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;line-height:1}
+.atb button:active{transform:scale(.96)}
+.atb button.on{background:var(--brand);color:#fff}
 </style>
 </head>
 <body>
@@ -329,10 +337,11 @@ nav.tabbar button.on{color:var(--brand)}
 
       <div class="card">
         <div class="k">AT 命令</div>
-        <div class="muted" style="margin-top:4px">直接给模组发指令，例如 <code>AT+CGMR</code>。</div>
-        <input id="atCmd" type="text" placeholder="AT 命令" style="margin-top:10px" value="AT+CGMR">
-        <div class="btns"><button class="btn ghost" id="btnAt">发送</button></div>
-        <textarea id="atOut" readonly placeholder="输出结果" style="margin-top:10px"></textarea>
+        <div class="muted" style="margin-top:4px">模组只接受只读查询，点下面的预设可一键发送。</div>
+        <input id="atCmd" type="text" placeholder="输入 AT 指令" style="margin-top:10px" value="AT+CGMR">
+        <div class="btns"><button class="btn ghost" id="btnAt">发送</button><button class="btn ghost" id="btnAtClear">清空输出</button></div>
+        <textarea id="atOut" readonly placeholder="输出结果" style="margin-top:10px;min-height:130px"></textarea>
+        <div id="atPresets"></div>
       </div>
 
       <div class="card">
@@ -347,6 +356,7 @@ nav.tabbar button.on{color:var(--brand)}
       <div class="muted" style="text-align:center;margin-top:6px" id="cliMeta">—</div>
 
       <h2 class="t" style="margin-top:22px">Wi-Fi</h2>
+      <div class="muted" style="margin:0 4px 8px">点开任一频段可改名、改密码、更换加密方式。</div>
       <div class="card tight" id="wifiList"></div>
     </section>
 
