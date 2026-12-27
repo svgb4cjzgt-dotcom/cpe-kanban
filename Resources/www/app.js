@@ -713,7 +713,10 @@
   var REMOTE_KEY = "cpe.hosts";
   var LOCAL_ADDR = "192.168.17.1";
   function isPrivateHost(h) {
-    return /^192\.168\.|^10\.|^127\.|^172\.(1[6-9]|2\d|3[01])\.|^169\.254\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(String(h || ""));
+    h = String(h || "").replace(/^\[/, "").replace(/\]$/, "");
+    if (h === "::1" || /^fe80:/i.test(h) || /^f[cd][0-9a-f]{2}:/i.test(h)) return true;
+    if (h.indexOf(":") >= 0) return false;
+    return /^192\.168\.|^10\.|^127\.|^172\.(1[6-9]|2\d|3[01])\.|^169\.254\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h);
   }
   function loadProfiles() {
     var list = [];
@@ -734,7 +737,7 @@
     h = String(h || "");
     if (h === LOCAL_ADDR) return "本地";
     if (/^softbank|^cpe/i.test(h)) return "远程";
-    return isPrivateHost(h.split(":")[0]) ? "内网" : "远程";
+    return isPrivateHost(h) ? "内网" : "远程";
   }
   function probeHost(addr) {
     var a = String(addr || "").trim().replace(/\/+$/, "");
@@ -768,6 +771,31 @@
         refresh(); loadWifi(); loadIdentity();
       });
   }
+  function wanV6FromDump(dump) {
+    var list = (dump && dump.interface) || [];
+    var order = ["wan6", "modem5g_6", "wan_6", "modem6"];
+    for (var k = 0; k < order.length; k++) {
+      for (var i = 0; i < list.length; i++) {
+        var it = list[i] || {};
+        if (String(it.interface || "") !== order[k] || !it.up) continue;
+        var arr = it["ipv6-address"] || [];
+        for (var j = 0; j < arr.length; j++) {
+          var ip = String((arr[j] || {}).address || "");
+          if (ip && !isPrivateHost(ip) && ip.indexOf("::") !== 0 && !/^fe80/i.test(ip)) return ip;
+        }
+      }
+    }
+    for (var m = 0; m < list.length; m++) {
+      var y = list[m] || {};
+      if (!y.up || y.interface === "lan" || /lan/i.test(String(y.interface || ""))) continue;
+      var a2 = y["ipv6-address"] || [];
+      for (var n = 0; n < a2.length; n++) {
+        var ip2 = String((a2[n] || {}).address || "");
+        if (/^(240[0-9a-f]|24[1-9]|2[0-9a-f]{2}):/i.test(ip2) && !isPrivateHost(ip2)) return ip2;
+      }
+    }
+    return "";
+  }
   function openRemoteSheet() {
     var list = loadProfiles();
     var wanIp = "";
@@ -786,9 +814,20 @@
         }
       }
     }
-    var wanState = !wanIp ? "—"
-      : (isPrivateHost(wanIp) ? "运营商内网（需穿透才能外网访问）" : "公网地址");
-    var rows = list.map(function (p) {
+    var wanV6 = wanV6FromDump(state.netdump);
+    var wanState = wanV6 ? "公网 IPv6 直连（蜂窝可访问）"
+      : (!wanIp ? "—"
+        : (isPrivateHost(wanIp) ? "运营商内网（需穿透才能外网访问）" : "公网地址"));
+    var rows = "";
+    if (wanV6) {
+      var v6addr = "[" + wanV6 + "]";
+      var v6cur = hostOfState() === v6addr;
+      rows += '<div class="li sel" data-addr="' + esc(v6addr) + '">' +
+        '<div class="grow"><div style="font-size:14.5px">公网 IPv6（蜂窝直连）</div>' +
+        '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(wanV6) + '</div></div>' +
+        '<span class="badge' + (v6cur ? ' g' : '') + '">' + (v6cur ? "当前" : "切换") + '</span></div>';
+    }
+    rows += list.map(function (p) {
       var cur = p.addr === hostOfState();
       return '<div class="li sel" data-addr="' + esc(p.addr) + '">' +
         '<div class="grow"><div style="font-size:14.5px">' + esc(p.label || p.addr) + '</div>' +
@@ -798,16 +837,17 @@
     var s = openSheet('<h3>远程访问</h3>' +
       '<div class="card tight">' +
       '<div class="li"><div class="grow">当前入口</div><div class="r num">' + esc(hostOfState()) + '</div></div>' +
-      '<div class="li"><div class="grow">WAN 地址</div><div class="r num">' + esc(wanIp || "—") + '</div></div>' +
+      (wanV6 ? '<div class="li"><div class="grow">公网 IPv6</div><div class="r num" style="font-size:11px">' + esc(wanV6) + '</div></div>' : '') +
+      '<div class="li"><div class="grow">WAN IPv4</div><div class="r num">' + esc(wanIp || "—") + '</div></div>' +
       '<div class="li"><div class="grow">外网可达性</div><div class="r">' + esc(wanState) + '</div></div>' +
       '</div>' +
       '<div class="k" style="margin:14px 4px 8px">入口列表</div>' +
       '<div class="card tight" id="rmList">' + rows + '</div>' +
       '<div class="k" style="margin:14px 4px 8px">新增远程入口</div>' +
-      '<input id="rmHost" type="text" placeholder="例如 http://你的域名:8080 或 10.8.0.2" autocomplete="off" spellcheck="false">' +
+      '<input id="rmHost" type="text" placeholder="例如 [2409:8a55:7040:a940::658] 或 你的ddns域名" autocomplete="off" spellcheck="false">' +
       '<div class="btns"><button class="btn ghost" id="rmTest">测试连通</button><button class="btn" id="rmAdd">保存并切换</button></div>' +
       '<div class="muted" id="rmStat" style="margin-top:10px;min-height:18px">' +
-      '外部网络下先确认已有一条可达通道（如 frp、WireGuard 或运营商的公网入口），再把入口地址填在这里。</div>' +
+      '外部网络优先用上面的公网 IPv6：手机开蜂窝数据直接可连，无需任何穿透服务；只有 IPv4 的网络（部分公司 Wi-Fi）再用 ZeroTier 通道。</div>' +
       '<div class="btns"><button class="btn gray" id="rmClose">关闭</button></div>');
     s.querySelector("#rmClose").onclick = closeSheet;
     var stat = s.querySelector("#rmStat");
@@ -838,7 +878,7 @@
       var norm = a.replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
       var list2 = loadProfiles();
       if (!list2.some(function (p) { return p.addr === norm; })) {
-        list2.push({ label: isPrivateHost(norm.split(":")[0]) ? "远程内网" : "远程", addr: norm });
+        list2.push({ label: isPrivateHost(norm) ? "远程内网" : "远程", addr: norm });
         saveProfiles(list2);
       }
       stat.textContent = "正在切换…";
@@ -1091,7 +1131,10 @@
   $("#rowSms").addEventListener("click", openSmsSheet);
   $("#rowLog").addEventListener("click", openLogSheet);
   $("#rowDiag").addEventListener("click", openDiagSheet);
-  if ($("#rowRemote")) $("#rowRemote").addEventListener("click", openRemoteSheet);
+  if ($("#rowRemote")) $("#rowRemote").addEventListener("click", function () {
+    if (state.netdump) { openRemoteSheet(); return; }
+    refresh().then(openRemoteSheet, openRemoteSheet);
+  });
   if ($("#rowQuotaWarn")) $("#rowQuotaWarn").addEventListener("click", openQuotaWarnSheet);
   if ($("#btnSpDiag")) $("#btnSpDiag").addEventListener("click", openDiagSheet);
   $("#rowOta").addEventListener("click", openOtaSheet);
