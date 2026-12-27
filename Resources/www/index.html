@@ -203,6 +203,16 @@ nav.tabbar button.on{color:var(--brand)}
 .chan+.chan{border-top:1px solid var(--line)}
 .chan b{font-weight:600}
 .chan span{color:var(--ink3);font-size:12px}
+/* AT：输入框内嵌预设选择 */
+.atbox{position:relative;margin-top:10px}
+.atbox input{margin-top:0;padding-right:46px}
+.atbox #btnAtPick{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:34px;height:34px;
+  border:0;background:#f1f5fb;border-radius:9px;display:grid;place-items:center;color:var(--ink3)}
+.atbox #btnAtPick svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.atbox #btnAtPick:active{transform:translateY(-50%) scale(.94)}
+.atpick{max-height:56vh;overflow-y:auto}
+.tabbar.five button{flex:1 1 20%;padding-left:2px;padding-right:2px}
+.tabbar.five button span{font-size:10.5px}
 </style>
 </head>
 <body>
@@ -275,8 +285,6 @@ nav.tabbar button.on{color:var(--brand)}
         <div class="li"><div class="grow">载波聚合</div><div class="r" id="ovAgg">—</div></div>
         <div class="li"><div class="grow">WAN 地址</div><div class="r num" id="ovWan">—</div></div>
         <div class="li"><div class="grow">接入点 APN</div><div class="r" id="ovApn">—</div></div>
-        <div class="li"><div class="grow">在线设备</div><div class="r num" id="ovClients">—</div></div>
-        <div class="li"><div class="grow">运行时长</div><div class="r" id="ovUptime">—</div></div>
       </div>
 
       <h2 class="t" style="margin-top:20px">信号</h2>
@@ -296,15 +304,6 @@ nav.tabbar button.on{color:var(--brand)}
         <div class="li"><div class="grow">TAC</div><div class="r num" id="sgTac">—</div></div>
       </div>
 
-      <h2 class="t" style="margin-top:20px">设备状态</h2>
-      <div class="card tight">
-        <div class="li"><div class="grow">模组温度</div><div class="r num" id="ovTemp">—</div></div>
-        <div class="li"><div class="grow">设备温度</div><div class="r num" id="ovTemp2">—</div></div>
-        <div class="li"><div class="grow">CPU 占用</div><div class="r num" id="ovCpu">—</div></div>
-        <div class="li"><div class="grow">内存占用</div><div class="r num" id="ovRam">—</div></div>
-        <div class="li"><div class="grow">内存用量</div><div class="r num" id="ovMem">—</div></div>
-      </div>
-
       <h2 class="t" style="margin-top:20px">载波</h2>
       <div class="card tight" id="caList"></div>
 
@@ -316,14 +315,6 @@ nav.tabbar button.on{color:var(--brand)}
         <div id="nbList"></div>
       </div>
       <div class="muted" style="text-align:center;margin-top:6px" id="nbMeta">—</div>
-
-      <h2 class="t" style="margin-top:20px">在线设备</h2>
-      <div class="card tight" id="clientList"></div>
-      <div class="muted" style="text-align:center;margin-top:6px" id="cliMeta">—</div>
-
-      <h2 class="t" style="margin-top:20px">Wi-Fi</h2>
-      <div class="muted" style="margin:0 4px 8px">点开任一频段可改名、改密码、更换加密方式，也能单独启停这个频段。</div>
-      <div class="card tight" id="wifiList"></div>
     </section>
 
     <!-- ======== 锁频 ======== -->
@@ -376,32 +367,63 @@ nav.tabbar button.on{color:var(--brand)}
       </div>
     </section>
 
-    <!-- ======== 测速 ======== -->
-    <section class="tab" data-tab="speedtest">
-      <h2 class="t">测速</h2>
+    <!-- ======== WiFi ======== -->
+    <section class="tab" data-tab="wifi">
+      <h2 class="t">Wi-Fi</h2>
 
       <div class="card">
-        <div class="spgrid">
-          <div class="spcell"><div class="k">实时下行</div><div class="v num" id="spDl">—<small>Mbps</small></div></div>
-          <div class="spcell"><div class="k">实时上行</div><div class="v num" id="spUl">—<small>Mbps</small></div></div>
-          <div class="spcell"><div class="k">今日下行</div><div class="v num" id="spRx">—</div></div>
-          <div class="spcell"><div class="k">今日上行</div><div class="v num" id="spTx">—</div></div>
+        <div class="k">无线概览</div>
+        <div class="row" style="margin-top:12px">
+          <div class="grow"><div class="k">已开启频段</div><div class="v num" id="wfOn">—</div></div>
+          <div class="grow"><div class="k">连接设备</div><div class="v num" id="wfClients">—</div></div>
         </div>
-        <div class="muted" style="margin-top:12px">读数来自设备接口实时速率，刷新周期跟随设置页。</div>
       </div>
 
+      <h2 class="t" style="margin-top:20px">频段管理</h2>
+      <div class="muted" style="margin:0 4px 8px">点开任一频段可改名、改密码、更换加密方式，也能单独启停。</div>
+      <div class="card tight" id="wifiList"></div>
+
+      <h2 class="t" style="margin-top:20px">各频段设备</h2>
+      <div class="card tight" id="wifiClients"></div>
+    </section>
+
+    <!-- ======== 设备 ======== -->
+    <section class="tab" data-tab="device">
+      <h2 class="t">设备</h2>
+
+      <div class="k" style="margin:0 4px 8px">本机</div>
       <div class="card tight">
-        <div class="li sel" id="btnSpDiag"><div class="grow">网络诊断</div><div class="r">本机 · IPv4 · DNS · 网页</div>
-          <svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></div>
+        <div class="li"><div class="grow">设备型号</div><div class="r" id="dvModel">—</div></div>
+        <div class="li"><div class="grow">系统版本</div><div class="r" id="dvVersion">—</div></div>
+        <div class="li"><div class="grow">IMEI</div><div class="r num" id="dvImei">—</div></div>
+        <div class="li"><div class="grow">序列号</div><div class="r num" id="dvSerial">—</div></div>
+        <div class="li"><div class="grow">运行时长</div><div class="r" id="dvUptime">—</div></div>
       </div>
 
-      <h2 class="t" style="margin-top:20px">Wi-Fi 状态</h2>
-      <div class="card tight" id="spWifi"></div>
-
-      <h2 class="t" style="margin-top:20px">会话</h2>
+      <div class="k" style="margin:16px 4px 8px">SIM 卡</div>
       <div class="card tight">
-        <div class="li"><div class="grow">在线设备</div><div class="r num" id="spClients">—</div></div>
-        <div class="li"><div class="grow">主要接口</div><div class="r num" id="spIface">—</div></div>
+        <div class="li"><div class="grow">SIM 状态</div><div class="r" id="dvSim">—</div></div>
+        <div class="li"><div class="grow">运营商</div><div class="r" id="dvCarrier">—</div></div>
+        <div class="li"><div class="grow">接入点 APN</div><div class="r" id="dvApn">—</div></div>
+        <div class="li"><div class="grow">签约下行</div><div class="r num" id="dvSubDl">—</div></div>
+        <div class="li"><div class="grow">签约上行</div><div class="r num" id="dvSubUl">—</div></div>
+      </div>
+
+      <div class="k" style="margin:16px 4px 8px">硬件</div>
+      <div class="card tight">
+        <div class="li"><div class="grow">模组温度</div><div class="r num" id="dvTemp">—</div></div>
+        <div class="li"><div class="grow">设备温度</div><div class="r num" id="dvTemp2">—</div></div>
+        <div class="li"><div class="grow">CPU 占用</div><div class="r num" id="dvCpu">—</div></div>
+        <div class="li"><div class="grow">内存占用</div><div class="r num" id="dvRam">—</div></div>
+        <div class="li"><div class="grow">内存用量</div><div class="r num" id="dvMem">—</div></div>
+      </div>
+
+      <h2 class="t" style="margin-top:20px">在线设备</h2>
+      <div class="card tight" id="clientList"></div>
+      <div class="muted" style="text-align:center;margin-top:6px" id="cliMeta">—</div>
+
+      <div class="card" style="margin-top:18px">
+        <button class="btn danger" id="btnReboot">重启路由器</button>
       </div>
     </section>
 
@@ -410,7 +432,13 @@ nav.tabbar button.on{color:var(--brand)}
       <h2 class="t">设置</h2>
 
       <div class="card tight">
-        <div class="li sel" id="rowDevice"><div class="grow">设备信息</div><div class="r" id="stDev">—</div>
+        <div class="li sel" id="rowRemote"><div class="grow">远程访问</div><div class="r" id="stRemote">本地</div>
+          <svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></div>
+        <div class="li sel" id="rowLog"><div class="grow">诊断与日志</div>
+          <svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></div>
+        <div class="li sel" id="rowDiag"><div class="grow">网络诊断</div>
+          <svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></div>
+        <div class="li sel" id="rowOta"><div class="grow">固件更新</div><div class="r" id="stOta">—</div>
           <svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></div>
         <div class="li sel" id="rowQuota"><div class="grow">流量统计</div><div class="r" id="stQuota">—</div>
           <svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></div>
@@ -418,20 +446,14 @@ nav.tabbar button.on{color:var(--brand)}
           <svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></div>
       </div>
 
-      <div class="card tight">
-        <div class="li sel" id="rowLog"><div class="grow">诊断与日志</div>
-          <svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></div>
-        <div class="li sel" id="rowDiag"><div class="grow">网络诊断</div>
-          <svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></div>
-        <div class="li sel" id="rowOta"><div class="grow">固件更新</div><div class="r" id="stOta">—</div>
-          <svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></div>
-      </div>
-
       <div class="card">
         <div class="k">AT 命令</div>
-        <div class="muted" style="margin-top:4px">模组只接受只读查询，点下面的预设可一键发送。</div>
-        <input id="atCmd" type="text" placeholder="输入 AT 指令" style="margin-top:10px" value="AT+CGMR">
-        <div id="atPresets"></div>
+        <div class="muted" style="margin-top:4px">点输入框会弹出预设清单，选一条再点发送；也可以直接手输。</div>
+        <div class="atbox">
+          <input id="atCmd" type="text" list="atList" placeholder="输入或选择 AT 指令" value="AT+CGMR" autocomplete="off" spellcheck="false">
+          <button id="btnAtPick" aria-label="选择预设"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+        </div>
+        <datalist id="atList"></datalist>
         <div class="btns"><button class="btn ghost" id="btnAt">发送</button><button class="btn ghost" id="btnAtClear">清空输出</button></div>
         <textarea id="atOut" readonly placeholder="输出结果" style="margin-top:10px;min-height:130px"></textarea>
       </div>
@@ -449,18 +471,15 @@ nav.tabbar button.on{color:var(--brand)}
         <div class="li sel" id="rowLogout"><div class="grow">断开连接</div>
           <svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></div>
       </div>
-
-      <div class="card">
-        <button class="btn danger" id="btnReboot">重启路由器</button>
-      </div>
       <div class="muted" style="text-align:center;margin:14px 0 4px" id="stVersion">CPE数据看板 1.0</div>
     </section>
   </main>
 
-  <nav class="tabbar">
+  <nav class="tabbar five">
     <button data-go="connection" class="on"><svg viewBox="0 0 24 24"><path d="M3 13h3.5l2-6 3.5 12 2-6H21"/></svg><span>连接</span></button>
     <button data-go="lockband"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2.4"/><path d="M8.5 10V7.5a3.5 3.5 0 0 1 7 0V10"/></svg><span>锁频</span></button>
-    <button data-go="speedtest"><svg viewBox="0 0 24 24"><path d="M12 20a8 8 0 1 1 8-8"/><path d="M12 12l4.2-2.8"/><circle cx="12" cy="12" r="1.6"/></svg><span>测速</span></button>
+    <button data-go="wifi"><svg viewBox="0 0 24 24"><path d="M2.6 8.4a14 14 0 0 1 18.8 0"/><path d="M5.8 12.2a9 9 0 0 1 12.4 0"/><path d="M9 15.9a4.4 4.4 0 0 1 6 0"/><circle cx="12" cy="19.3" r="1.2"/></svg><span>Wi-Fi</span></button>
+    <button data-go="device"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="11" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/></svg><span>设备</span></button>
     <button data-go="settings"><svg viewBox="0 0 24 24"><path d="M3.5 8.2h5.3M11.5 8.2h9"/><circle cx="10" cy="8.2" r="2.1"/><path d="M3.5 15.8h9M14.5 15.8h6"/><circle cx="12.9" cy="15.8" r="2.1"/></svg><span>设置</span></button>
   </nav>
 </div>
