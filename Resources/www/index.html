@@ -236,18 +236,13 @@ nav.tabbar button.on{color:var(--brand)}
     <svg viewBox="0 0 24 24"><path d="M4 18V9"/><path d="M9 18V6"/><path d="M14 18v-6"/><path d="M19 18v-3"/><circle cx="19" cy="6.5" r="1.6"/></svg>
   </div>
   <h1>SoftBank cpe</h1>
-  <p class="sub">连接你的 SoftBank Air6，<br>查看信号、锁定频段、管理设备</p>
+  <p class="sub">连接你的 Air6</p>
 
-  <div class="field"><label>设备地址</label><input id="host" type="text" inputmode="url" autocapitalize="none" autocorrect="off" value="192.168.17.1" autocomplete="off" spellcheck="false" placeholder="192.168.17.1 / IPv6 / https 隧道地址"></div>
-  <div class="field"><label>管理密码</label><input id="pass" type="password" value="password" autocomplete="off" placeholder="路由器管理密码"></div>
+  <div class="field"><label>设备地址</label><input id="host" type="text" inputmode="url" autocapitalize="none" autocorrect="off" value="192.168.17.1" autocomplete="off" spellcheck="false" placeholder="192.168.17.1"></div>
+  <div class="field"><label>管理密码</label><input id="pass" type="password" value="password" autocomplete="off" placeholder="管理密码"></div>
 
-  <button id="btnConnect">信任并连接</button>
-  <div id="cmsg">仅访问你填写的 CPE 地址，数据不外传</div>
-
-  <div class="trust">
-    <h4>适用于同型号设备</h4>
-    <p>填你手上这台设备的地址与密码即可，不绑定特定机器。在家连 Wi-Fi 填 192.168.17.1；在外面填这台设备自己的公网 IPv6 或 https 隧道地址。</p>
-  </div>
+  <button id="btnConnect">连接</button>
+  <div id="cmsg"></div>
 </div>
 
 <!-- ============ 主界面 ============ -->

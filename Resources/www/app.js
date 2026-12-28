@@ -1034,7 +1034,7 @@
       })
       .catch(function (e) {
         $("#cmsg").textContent = e.message || "连接失败，请确认手机已连上这台路由器的 Wi-Fi";
-        btn.disabled = false; btn.textContent = "信任并连接";
+        btn.disabled = false; btn.textContent = "连接";
       });
   });
 
@@ -1205,7 +1205,7 @@
   $("#rowLogout").addEventListener("click", function () {
     if (!confirm("断开后需要重新输入密码连接。")) return;
     state.sid = ""; $("#app").hidden = true; $("#connect").hidden = false;
-    $("#btnConnect").disabled = false; $("#btnConnect").textContent = "信任并连接";
+    $("#btnConnect").disabled = false; $("#btnConnect").textContent = "连接";
   });
 
   /* ---------------- 子页面 ---------------- */
