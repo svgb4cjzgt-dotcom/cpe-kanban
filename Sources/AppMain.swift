@@ -66,12 +66,27 @@ final class ApiBridge: NSObject, WKScriptMessageHandler {
               let id = body["id"] as? NSNumber,
               let path = body["path"] as? String else { return }
 
-        let host = (body["host"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "192.168.17.1"
+        var host = (body["host"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "192.168.17.1"
+        host = host
+            .replacingOccurrences(of: "【", with: "[")
+            .replacingOccurrences(of: "】", with: "]")
+            .replacingOccurrences(of: "「", with: "[")
+            .replacingOccurrences(of: "」", with: "]")
+            .replacingOccurrences(of: "（", with: "[")
+            .replacingOccurrences(of: "）", with: "]")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if host.contains(":"), !host.contains("[") { host = "[" + host + "]" }
         let method = (body["method"] as? String) ?? "GET"
         let payload = (body["body"] as? String) ?? ""
 
         let urlString = path.hasPrefix("http") ? path : ("http://" + host + path)
-        guard let url = URL(string: urlString) else { return }
+        guard let url = URL(string: urlString) else {
+            DispatchQueue.main.async { [weak self] in
+                let js = "__cpeHostDone(\(id.intValue), false, \(ApiBridge.jsString("地址无法解析，请检查设备地址格式")));"
+                self?.webView?.evaluateJavaScript(js, completionHandler: nil)
+            }
+            return
+        }
 
         var req = URLRequest(url: url)
         req.httpMethod = method
