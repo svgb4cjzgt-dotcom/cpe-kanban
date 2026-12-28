@@ -713,6 +713,15 @@
   var REMOTE_KEY = "cpe.hosts";
   var LOCAL_ADDR = "192.168.17.1";
   var SEED_V6 = "[2409:8a55:7040:a940::658]";
+  // 统一规范化地址：全角括号转半角、去协议与路径、IPv6 裸地址自动补方括号
+  function normHost(h) {
+    h = String(h || "").trim()
+      .replace(/[【「（〈]/g, "[").replace(/[】」）〉]/g, "]")
+      .replace(/^https?:\/\//i, "")
+      .replace(/\/.*$/, "");
+    if (h.indexOf(":") >= 0 && h.indexOf("[") < 0) h = "[" + h + "]";
+    return h;
+  }
   function isPrivateHost(h) {
     h = String(h || "").replace(/^\[/, "").replace(/\]$/, "");
     if (h === "::1" || /^fe80:/i.test(h) || /^f[cd][0-9a-f]{2}:/i.test(h)) return true;
@@ -744,9 +753,9 @@
     return isPrivateHost(h) ? "内网" : "远程";
   }
   function probeHost(addr) {
-    var a = String(addr || "").trim().replace(/\/+$/, "");
-    if (!/^https?:\/\//i.test(a)) a = "http://" + a;
-    return fetch(a + "/ubus", {
+    var a = normHost(addr);
+    if (!a) return Promise.reject(new Error("请填写地址"));
+    return fetch("http://" + a + "/ubus", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         jsonrpc: "2.0", id: 1, method: "call",
@@ -762,7 +771,7 @@
     });
   }
   function applyHost(addr) {
-    var a = String(addr || "").trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+    var a = normHost(addr);
     if (!a) throw new Error("请填写地址");
     state.host = a; state.sid = "";
     return rpc("session", "login", { username: "root", password: state.pass, timeout: 900 }, GUEST)
@@ -833,8 +842,6 @@
           '<span class="badge g">当前</span></div>';
       }
     }
-    var TG = "10.66.0.1";
-    var tgcur = hostOfState() === TG;
     rows += list.map(function (p) {
       var cur = p.addr === hostOfState();
       return '<div class="li sel" data-addr="' + esc(p.addr) + '">' +
@@ -890,7 +897,7 @@
     s.querySelector("#rmAdd").onclick = function () {
       var a = s.querySelector("#rmHost").value.trim();
       if (!a) { stat.textContent = "请先填写入口地址"; return; }
-      var norm = a.replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+      var norm = normHost(a);
       var list2 = loadProfiles();
       if (!list2.some(function (p) { return p.addr === norm; })) {
         list2.push({ label: isPrivateHost(norm) ? "远程内网" : "远程", addr: norm });
@@ -982,7 +989,7 @@
 
   /* ---------------- 交互绑定 ---------------- */
   $("#btnConnect").addEventListener("click", function () {
-    var host = ($("#host").value || "").trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+    var host = normHost($("#host").value);
     var pass = $("#pass").value || "";
     if (!host) { $("#cmsg").textContent = "请输入设备地址"; return; }
     state.host = host; state.pass = pass;
