@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<script>
+(function(){
+  if (!window.AndroidBridge || !window.AndroidBridge.request) return;
+  var native = window.AndroidBridge;
+  window.fetch = function(input, init){
+    init = init || {};
+    var url = (typeof input === 'string') ? input : ((input && input.url) || '');
+    var method = (init.method || 'GET').toUpperCase();
+    var body = (typeof init.body === 'string') ? init.body : '';
+    var raw = native.request(url, method, body);
+    var o = null;
+    try { o = JSON.parse(raw); } catch (e) { o = null; }
+    if (!o) return Promise.reject(new Error('网络不可达'));
+    if (!o.status) return Promise.reject(new Error(o.error || '网络不可达'));
+    return Promise.resolve(new Response(o.body || '', {
+      status: o.status,
+      headers: { 'Content-Type': 'application/json' }
+    }));
+  };
+})();
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="SoftBank cpe">
+<meta name="theme-color" content="#f2f2f7">
+<title>SoftBank cpe</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{
+  --bg:#f2f4f8; --card:#ffffff; --ink:#0f172a; --ink2:#6b7280; --ink3:#9aa3af;
+  --line:#eef0f4; --brand:#5b6cf0; --brand-soft:#eef0ff; --good:#10b981; --warn:#f59e0b;
+  --bad:#ef4444; --r:18px; --shadow:0 1px 2px rgba(15,23,42,.04),0 8px 24px rgba(15,23,42,.05);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro SC","PingFang SC","Helvetica Neue",Arial,sans-serif;
+  font-size:15px;-webkit-font-smoothing:antialiased}
+body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.muted{color:var(--ink2);font-size:12.5px;line-height:1.6}
+
+/* ---------- 连接页 ---------- */
+#connect{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:26px}
+.logo{width:66px;height:66px;border-radius:19px;background:linear-gradient(160deg,#6d7cf7,#4a5ae0);
+  display:flex;align-items:center;justify-content:center;box-shadow:0 10px 24px rgba(91,108,240,.32);margin-bottom:22px}
+.logo svg{width:32px;height:32px;stroke:#fff;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#connect h1{font-size:27px;line-height:1.25;margin:0 0 8px;font-weight:700;letter-spacing:-.4px}
+#connect .sub{color:var(--ink2);font-size:14px;margin:0 0 26px;line-height:1.6}
+.field{background:var(--card);border-radius:14px;padding:13px 15px;margin-bottom:11px;box-shadow:var(--shadow);
+  display:flex;align-items:center;gap:10px}
+.field label{font-size:13px;color:var(--ink2);min-width:64px}
+.field input{border:0;outline:0;font-size:15.5px;flex:1;background:transparent;color:var(--ink);
+  font-variant-numeric:tabular-nums;min-width:0}
+#btnConnect{width:100%;height:52px;border:0;border-radius:14px;margin-top:8px;
+  background:var(--brand);color:#fff;font-size:16.5px;font-weight:600;letter-spacing:.2px;
+  box-shadow:0 10px 22px rgba(91,108,240,.30)}
+#btnConnect:disabled{opacity:.6}
+#cmsg{text-align:center;margin-top:14px;font-size:13px;color:var(--ink2);min-height:18px}
+.trust{margin-top:26px;padding:14px 16px;border-radius:14px;background:#fff;box-shadow:var(--shadow)}
+.trust h4{margin:0 0 6px;font-size:13.5px;font-weight:600}
+.trust p{margin:0;font-size:12.5px;color:var(--ink2);line-height:1.65}
+
+/* ---------- 顶栏 ---------- */
+header{position:sticky;top:0;z-index:20;background:rgba(242,244,248,.86);
+  backdrop-filter:saturate(180%) blur(14px);-webkit-backdrop-filter:saturate(180%) blur(14px);
+  padding:calc(8px + env(safe-area-inset-top)) 18px 10px;border-bottom:1px solid rgba(0,0,0,.03)}
+.topline{display:flex;align-items:center;gap:10px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--good);flex:0 0 auto;
+  box-shadow:0 0 0 3px rgba(16,185,129,.14)}
+.dot.off{background:var(--bad);box-shadow:0 0 0 3px rgba(239,68,68,.14)}
+#topCarrier{font-size:15px;font-weight:650;letter-spacing:-.2px}
+#topGen{font-size:12.5px;color:var(--ink2);margin-left:auto}
+#btnReload{width:32px;height:32px;border:0;border-radius:10px;background:#fff;box-shadow:var(--shadow);
+  display:flex;align-items:center;justify-content:center;margin-left:6px}
+#btnReload svg{width:16px;height:16px;stroke:var(--ink2);stroke-width:2;fill:none}
+#btnReload.spin svg{animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ---------- 主体 ---------- */
+main{padding:12px 14px 8px}
+.tab{display:none}
+.tab.on{display:block;animation:fade .18s ease}
+@keyframes fade{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+h2.t{font-size:19px;font-weight:700;letter-spacing:-.3px;margin:6px 4px 12px}
+
+.card{background:var(--card);border-radius:var(--r);padding:16px;margin-bottom:12px;box-shadow:var(--shadow)}
+.card.tight{padding:4px 16px}
+.row{display:flex;align-items:center;gap:12px}
+.row + .row{margin-top:14px}
+.grow{flex:1;min-width:0}
+.k{font-size:12.5px;color:var(--ink2);line-height:1.35}
+.v{font-size:21px;font-weight:650;letter-spacing:-.4px;margin-top:3px}
+.v small{font-size:11.5px;font-weight:500;color:var(--ink3);margin-left:2px;letter-spacing:0}
+.li{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14.5px}
+.li:last-child{border-bottom:0}
+.li .r{color:var(--ink2);font-size:14px;text-align:right;max-width:58%;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.li.sel{cursor:pointer}
+.chev{width:16px;height:16px;stroke:var(--ink3);stroke-width:2;fill:none;flex:0 0 auto}
+
+.score{display:flex;align-items:baseline;gap:6px}
+.score b{font-size:40px;font-weight:700;letter-spacing:-1.6px;line-height:1}
+.score span{font-size:13px;color:var(--ink3)}
+.badge{padding:5px 11px;border-radius:20px;font-size:12.5px;font-weight:600;background:#f1f3f7;color:var(--ink2)}
+.badge.g{background:rgba(16,185,129,.11);color:#059669}
+.badge.w{background:rgba(245,158,11,.13);color:#b45309}
+.badge.b{background:rgba(239,68,68,.11);color:#dc2626}
+.bars{display:flex;gap:3px;height:7px;margin-top:2px}
+.bars i{flex:1;border-radius:3px;background:#eceff4}
+.bars i.on{background:linear-gradient(90deg,#6d7cf7,#4a5ae0)}
+
+.grid4{display:grid;grid-template-columns:1fr 1fr;gap:12px 10px}
+.cell .k{font-size:12px}
+.cell .v{font-size:22px}
+.bar{height:5px;border-radius:3px;background:#eef0f4;margin-top:8px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#6d7cf7,#4a5ae0);transition:width .3s}
+
+.ca{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.ca:last-child{border-bottom:0}
+.tag{padding:3px 8px;border-radius:7px;font-size:11px;font-weight:700;letter-spacing:.3px;
+  background:var(--brand-soft);color:var(--brand);flex:0 0 auto}
+.tag.scc{background:#f1f3f7;color:var(--ink2)}
+
+.nb{display:grid;grid-template-columns:52px 58px 1fr 60px;gap:8px;align-items:center;
+  padding:11px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.nb:last-child{border-bottom:0}
+.nb .b{font-weight:600}
+.nb .p,.nb .d{color:var(--ink2);font-variant-numeric:tabular-nums;font-size:13px}
+.nb .d{text-align:right}
+.nb .s{height:5px;border-radius:3px;background:#eef0f4;overflow:hidden}
+.nb .s i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#6d7cf7,#4a5ae0)}
+
+/* 按钮 / 表单 */
+.btn{height:46px;border:0;border-radius:13px;font-size:15px;font-weight:600;
+  background:var(--brand);color:#fff;width:100%;box-shadow:0 8px 18px rgba(91,108,240,.22)}
+.btn.ghost{background:var(--brand-soft);color:var(--brand);box-shadow:none}
+.btn.gray{background:#f1f3f7;color:var(--ink2);box-shadow:none}
+.btn.danger{background:rgba(239,68,68,.10);color:#dc2626;box-shadow:none}
+.btn:disabled{opacity:.5}
+.btn.sm{height:38px;font-size:13.5px;border-radius:11px;width:auto;padding:0 15px}
+.btns{display:flex;gap:10px;margin-top:12px}
+.btns .btn{flex:1}
+
+select,input[type=text],input[type=password],input[type=number],textarea{
+  font-family:inherit;font-size:15px;color:var(--ink);background:#f7f8fa;border:1px solid var(--line);
+  border-radius:11px;padding:11px 12px;width:100%;outline:0;-webkit-appearance:none;appearance:none}
+select{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239aa3af' stroke-width='2'><path d='M6 9l6 6 6-6'/></svg>");
+  background-repeat:no-repeat;background-position:right 10px center;background-size:16px;padding-right:32px}
+textarea{min-height:96px;line-height:1.6;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}
+.switch{position:relative;width:50px;height:30px;border-radius:16px;background:#e2e6ec;flex:0 0 auto;transition:background .2s}
+.switch.on{background:var(--good)}
+.switch i{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;
+  box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .2s}
+.switch.on i{transform:translateX(20px)}
+
+.bandgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.band{padding:11px 0;text-align:center;border-radius:11px;background:#f7f8fa;border:1px solid var(--line);
+  font-size:13.5px;font-weight:600;color:var(--ink2);transition:.15s}
+.band.on{background:var(--brand-soft);border-color:#c7cffb;color:var(--brand)}
+
+.sheetmask{position:fixed;inset:0;background:rgba(15,23,42,.34);z-index:80;display:none;
+  align-items:flex-end;justify-content:center;opacity:0;transition:opacity .2s}
+.sheetmask.on{display:flex;opacity:1}
+.sheet{background:var(--card);width:100%;max-width:560px;border-radius:22px 22px 0 0;
+  padding:18px 18px calc(22px + env(safe-area-inset-bottom));max-height:86vh;overflow:auto;
+  transform:translateY(14px);transition:transform .22s}
+.sheetmask.on .sheet{transform:none}
+.sheet h3{margin:2px 0 14px;font-size:17px;font-weight:700}
+.sheet .grab{width:38px;height:4px;border-radius:2px;background:#e2e6ec;margin:0 auto 14px}
+
+.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(10px);
+  background:rgba(15,23,42,.9);color:#fff;font-size:13.5px;padding:10px 18px;border-radius:12px;
+  z-index:120;opacity:0;transition:.22s;pointer-events:none;max-width:82vw;text-align:center;line-height:1.5}
+.toast.on{opacity:1;transform:translateX(-50%)}
+
+/* 底部 tab */
+nav.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;
+  background:rgba(255,255,255,.94);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  border-top:1px solid rgba(0,0,0,.05);padding:7px 0 calc(7px + env(safe-area-inset-bottom))}
+nav.tabbar button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;
+  color:var(--ink3);font-size:10.5px;font-weight:550;padding:2px 0}
+nav.tabbar button svg{width:23px;height:23px;stroke:currentColor;stroke-width:1.75;fill:none;
+  stroke-linecap:round;stroke-linejoin:round}
+nav.tabbar button.on{color:var(--brand)}
+
+/* AT 预设 */
+.atg{font-size:11.5px;font-weight:600;color:var(--ink3);letter-spacing:.03em;margin:14px 0 7px}
+.atl{display:flex;flex-direction:column;gap:1px;background:var(--soft,#f6f8fc);border-radius:12px;overflow:hidden}
+.atli{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;
+  background:#fff;font-size:12.5px;line-height:1.2}
+.atli:active{background:var(--brand-soft)}
+.atli.on{background:var(--brand-soft)}
+.atli code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;font-weight:600;color:var(--brand)}
+.atli span{color:var(--ink3);font-size:11.5px;flex:0 0 auto}
+.atb{display:flex;flex-wrap:wrap;gap:7px}
+.atb button{border:0;background:var(--brand-soft);color:var(--brand);font-size:12px;font-weight:650;
+  padding:8px 11px;border-radius:9px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;line-height:1}
+.atb button:active{transform:scale(.96)}
+.atb button.on{background:var(--brand);color:#fff}
+/* 禁网按钮 */
+.pbtn{border:0;background:#f1f5fb;color:var(--brand);font-size:12px;font-weight:650;
+  padding:7px 12px;border-radius:9px;flex:0 0 auto;line-height:1.1}
+.pbtn:active{transform:scale(.96)}
+.pbtn.on{background:var(--brand-soft);color:var(--brand)}
+.pbtn:disabled{opacity:.5}
+/* 频段启停开关行 */
+.wrow{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:11px 13px;border-radius:12px;background:#f6f8fc;font-size:14px;margin-bottom:12px}
+.wrow input[type=checkbox]{width:22px;height:22px;accent-color:var(--brand)}
+/* 测速页 */
+.spgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.spcell{padding:14px;border-radius:14px;background:#f6f8fc}
+.spcell .k{font-size:11.5px;color:var(--ink3)}
+.spcell .v{font-size:24px;font-weight:700;letter-spacing:-.02em;margin-top:4px}
+.spcell .v small{font-size:12px;font-weight:500;color:var(--ink3);margin-left:3px}
+.chan{display:flex;align-items:center;justify-content:space-between;padding:11px 13px;font-size:13.5px}
+.chan+.chan{border-top:1px solid var(--line)}
+.chan b{font-weight:600}
+.chan span{color:var(--ink3);font-size:12px}
+/* 流量预警进度 */
+.flow{margin-top:16px}
+.flowtop{display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+  font-size:11.5px;color:var(--ink3)}
+.flowtop b{font-weight:650;color:var(--ink)}
+.flowbar{height:8px;border-radius:99px;background:#eceff6;overflow:hidden;margin-top:7px}
+.flowbar i{display:block;height:100%;width:0;border-radius:99px;background:var(--brand);
+  transition:width .45s ease,background .3s}
+.flowbar i.warn{background:#f59e0b}
+.flowbar i.over{background:#ef4444}
+.flowtip{margin-top:7px;font-size:11.5px;line-height:1.5}
+.flowtip.warn{color:#b45309}
+.flowtip.over{color:#c0392b}
+/* AT：输入框内嵌预设选择 */.atbox{position:relative;margin-top:10px}
+.atbox input{margin-top:0;padding-right:46px}
+.atbox #btnAtPick{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:34px;height:34px;
+  border:0;background:#f1f5fb;border-radius:9px;display:grid;place-items:center;color:var(--ink3)}
+.atbox #btnAtPick svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.atbox #btnAtPick:active{transform:translateY(-50%) scale(.94)}
+.atpick{max-height:56vh;overflow-y:auto}
+.tabbar.five button{flex:1 1 20%;padding-left:2px;padding-right:2px}
+.tabbar.five button span{font-size:10.5px}
+</style>
+<link rel="stylesheet" href="ios.css">
+</head>
+<body>
+
+<!-- ============ 连接页 ============ -->
+<div id="connect">
+  <div class="logo">
+    <svg viewBox="0 0 24 24"><path d="M4 18V9"/><path d="M9 18V6"/><path d="M14 18v-6"/><path d="M19 18v-3"/><circle cx="19" cy="6.5" r="1.6"/></svg>
+  </div>
+  <h1>SoftBank cpe</h1>
+  <p class="sub">连接你的 Air6</p>
+
+  <div class="field"><label>设备地址</label><input id="host" type="text" inputmode="url" autocapitalize="none" autocorrect="off" value="192.168.17.1" autocomplete="off" spellcheck="false" placeholder="192.168.17.1"></div>
+  <div class="field"><label>管理密码</label><input id="pass" type="password" value="password" autocomplete="off" placeholder="管理密码"></div>
+
+  <button id="btnConnect">连接</button>
+  <div id="cmsg"></div>
+</div>
+
+<!-- ============ 主界面 ============ -->
+<div id="app" hidden>
+  <header>
+    <div class="topline">
+      <span class="dot" id="topDot"></span>
+      <span id="topCarrier">未连接</span>
+      <span id="topGen">—</span>
+      <button id="btnReload" aria-label="刷新"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg></button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ======== 连接 ======== -->
+    <section class="tab on" data-tab="connection">
+      <h2 class="t">连接</h2>
+
+      <div class="card">
+        <div class="row" style="margin-bottom:14px">
+          <div class="grow">
+            <div class="k">综合信号评分</div>
+            <div class="score" style="margin-top:6px"><b class="num" id="ovScore">—</b><span>/ 10</span></div>
+          </div>
+          <div class="badge" id="ovGrade">—</div>
+        </div>
+        <div class="bars" id="ovBars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="muted" style="margin-top:12px" id="ovCa">—</div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="margin-bottom:16px">
+          <div class="grow"><div class="k">实时下行</div><div class="v num" id="ovDl">—<small>Mbps</small></div></div>
+          <div class="grow"><div class="k">实时上行</div><div class="v num" id="ovUl">—<small>Mbps</small></div></div>
+        </div>
+        <div class="row">
+          <div class="grow"><div class="k">今日下行</div><div class="v num" id="ovRx">—</div></div>
+          <div class="grow"><div class="k">今日上行</div><div class="v num" id="ovTx">—</div></div>
+        </div>
+        <div class="row">
+          <div class="grow"><div class="k">本月下行</div><div class="v num" id="ovMRx">—</div></div>
+          <div class="grow"><div class="k">本月上行</div><div class="v num" id="ovMTx">—</div></div>
+        </div>
+        <div class="flow">
+          <div class="flowtop"><span id="flowTxt">本月流量 —</span><span id="flowPct">—</span></div>
+          <div class="flowbar"><i id="flowFill"></i></div>
+          <div class="flowtip" id="flowTip"></div>
+        </div>
+      </div>
+
+      <div class="card tight">
+        <div class="li"><div class="grow">网络制式</div><div class="r" id="ovRat">—</div></div>
+        <div class="li"><div class="grow">载波聚合</div><div class="r" id="ovAgg">—</div></div>
+        <div class="li"><div class="grow">WAN 地址</div><div class="r num" id="ovWan">—</div></div>
+        <div class="li"><div class="grow">接入点 APN</div><div class="r" id="ovApn">—</div></div>
+      </div>
+
+      <h2 class="t" style="margin-top:20px">信号</h2>
+      <div class="card">
+        <div class="grid4">
+          <div class="cell"><div class="k">RSRP 接收强度</div><div class="v num" id="sgRsrp">—<small>dBm</small></div><div class="bar"><i id="bRsrp" style="width:0"></i></div></div>
+          <div class="cell"><div class="k">RSRQ 信号质量</div><div class="v num" id="sgRsrq">—<small>dB</small></div><div class="bar"><i id="bRsrq" style="width:0"></i></div></div>
+          <div class="cell"><div class="k">SINR 信噪比</div><div class="v num" id="sgSinr">—<small>dB</small></div><div class="bar"><i id="bSinr" style="width:0"></i></div></div>
+          <div class="cell"><div class="k">RSSI 总强度</div><div class="v num" id="sgRssi">—<small>dBm</small></div><div class="bar"><i id="bRssi" style="width:0"></i></div></div>
+        </div>
+      </div>
+      <div class="card tight">
+        <div class="li"><div class="grow">频段</div><div class="r num" id="sgBand">—</div></div>
+        <div class="li"><div class="grow">ARFCN</div><div class="r num" id="sgArfcn">—</div></div>
+        <div class="li"><div class="grow">PCI</div><div class="r num" id="sgPci">—</div></div>
+        <div class="li"><div class="grow">小区标识</div><div class="r num" id="sgCell">—</div></div>
+        <div class="li"><div class="grow">TAC</div><div class="r num" id="sgTac">—</div></div>
+      </div>
+
+      <h2 class="t" style="margin-top:20px">载波</h2>
+      <div class="card tight" id="caList"></div>
+
+      <h2 class="t" style="margin-top:20px">周边小区</h2>
+      <div class="card tight">
+        <div class="nb" style="color:var(--ink3);font-size:12px;border-bottom:1px solid var(--line)">
+          <div class="b">频段</div><div class="p">PCI</div><div class="s"></div><div class="d">RSRP</div>
+        </div>
+        <div id="nbList"></div>
+      </div>
+      <div class="muted" style="text-align:center;margin-top:6px" id="nbMeta">—</div>
+    </section>
+
+    <!-- ======== 锁频 ======== -->
+    <section class="tab" data-tab="lockband">
+      <h2 class="t">锁频</h2>
+
+      <div class="card">
+        <div class="k">当前锁定状态</div>
+        <div class="li" style="border-bottom:0;padding-bottom:6px"><div class="grow">LTE</div><div class="r" id="lkLte">读取中…</div></div>
+        <div class="li" style="border-bottom:0;padding-top:0"><div class="grow">5G NR</div><div class="r" id="lkNr">读取中…</div></div>
+        <div class="btns">
+          <button class="btn ghost sm" id="btnLockRefresh" style="flex:1">刷新锁定配置</button>
+          <button class="btn danger sm" id="btnUnlock" style="flex:1">一键解锁</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="k">锁定频段（NR）</div>
+        <div class="muted" style="margin-top:4px">选择后只在这些频段上工作，用来避开拥挤频段。</div>
+        <div class="bandgrid" id="bandGrid"></div>
+        <div class="btns">
+          <button class="btn gray" id="btnBandAuto">恢复自动</button>
+          <button class="btn" id="btnBandApply">应用锁定</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="k">锁定小区</div>
+        <div class="muted" style="margin-top:4px">填写 PCI 与 ARFCN，把连接固定在某个小区。</div>
+        <div style="display:flex;gap:10px;margin-top:10px">
+          <input id="cellPci" type="number" inputmode="numeric" placeholder="PCI">
+          <input id="cellArfcn" type="number" inputmode="numeric" placeholder="ARFCN">
+        </div>
+        <div class="btns">
+          <button class="btn" id="btnCellApply">锁定此小区</button>
+        </div>
+      </div>
+
+      <div class="card tight">
+        <div class="li"><div class="grow">网络模式</div>
+          <select id="selRat" style="width:auto;min-width:120px;padding:8px 30px 8px 10px;font-size:13.5px">
+            <option value="">自动</option>
+            <option value="NR">仅 5G</option>
+            <option value="LTE">仅 4G</option>
+          </select>
+        </div>
+        <div class="li"><div class="grow">飞行模式</div><span class="switch" id="swFlight"><i></i></span></div>
+        <div class="li sel" id="rowApn"><div class="grow">接入点 APN</div><div class="r" id="ctlApn">—</div>
+          <svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></div>
+      </div>
+    </section>
+
+    <!-- ======== WiFi ======== -->
+    <section class="tab" data-tab="wifi">
+      <h2 class="t">Wi-Fi</h2>
+
+      <div class="card">
+        <div class="k">无线概览</div>
+        <div class="row" style="margin-top:12px">
+          <div class="grow"><div class="k">已开启频段</div><div class="v num" id="wfOn">—</div></div>
+          <div class="grow"><div class="k">连接设备</div><div class="v num" id="wfClients">—</div></div>
+        </div>
+      </div>
+
+      <h2 class="t" style="margin-top:20px">频段管理</h2>
+      <div class="muted" style="margin:0 4px 8px">点开任一频段可改名、改密码、更换加密方式，也能单独启停。</div>
+      <div class="card tight" id="wifiList"></div>
+
+      <h2 class="t" style="margin-top:20px">各频段设备</h2>
+      <div class="card tight" id="wifiClients"></div>
+    </section>
+
+    <!-- ======== 设备 ======== -->
+    <section class="tab" data-tab="device">
+      <h2 class="t">设备</h2>
+
+      <div class="k" style="margin:0 4px 8px">本机</div>
+      <div class="card tight">
+        <div class="li"><div class="grow">设备型号</div><div class="r" id="dvModel">—</div></div>
+        <div class="li"><div class="grow">系统版本</div><div class="r" id="dvVersion">—</div></div>
+        <div class="li"><div class="grow">IMEI</div><div class="r num" id="dvImei">—</div></div>
+        <div class="li"><div class="grow">序列号</div><div class="r num" id="dvSerial">—</div></div>
+        <div class="li"><div class="grow">运行时长</div><div class="r" id="dvUptime">—</div></div>
+      </div>
+
+      <div class="k" style="margin:16px 4px 8px">SIM 卡</div>
+      <div class="card tight">
+        <div class="li"><div class="grow">SIM 状态</div><div class="r" id="dvSim">—</div></div>
+        <div class="li"><div class="grow">运营商</div><div class="r" id="dvCarrier">—</div></div>
+        <div class="li"><div class="grow">接入点 APN</div><div class="r" id="dvApn">—</div></div>
+        <div class="li"><div class="grow">签约下行</div><div class="r num" id="dvSubDl">—</div></div>
+        <div class="li"><div class="grow">签约上行</div><div class="r num" id="dvSubUl">—</div></div>
+      </div>
+
+      <div class="k" style="margin:16px 4px 8px">硬件</div>
+      <div class="card tight">
+        <div class="li"><div class="grow">模组温度</div><div class="r num" id="dvTemp">—</div></div>
+        <div class="li"><div class="grow">设备温度</div><div class="r num" id="dvTemp2">—</div></div>
+        <div class="li"><div class="grow">CPU 占用</div><div class="r num" id="dvCpu">—</div></div>
+        <div class="li"><div class="grow">内存占用</div><div class="r num" id="dvRam">—</div></div>
+        <div class="li"><div class="grow">内存用量</div><div class="r num" id="dvMem">—</div></div>
+      </div>
+
+      <h2 class="t" style="margin-top:20px">在线设备</h2>
+      <div class="card tight" id="clientList"></div>
+      <div class="muted" style="text-align:center;margin-top:6px" id="cliMeta">—</div>
+
+      <div class="card" style="margin-top:18px">
+        <button class="btn danger" id="btnReboot">重启路由器</button>
+      </div>
+    </section>
+
+    <!-- ======== 设置 ======== -->
+    <section class="tab" data-tab="settings">
+      <h2 class="t">设置</h2>
+
+      <div class="card tight">
+        <div class="li sel" id="rowRemote"><div class="grow">远程访问</div><div class="r" id="stRemote">本地</div>
+          <svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></div>
+        <div class="li sel" id="rowQuotaWarn"><div class="grow">流量预警</div><div class="r" id="stQuotaWarn">未设置</div>
+          <svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></div>
+        <div class="li sel" id="rowLog"><div class="grow">诊断与日志</div>
+          <svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></div>
+        <div class="li sel" id="rowDiag"><div class="grow">网络诊断</div>
+          <svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></div>
+        <div class="li sel" id="rowOta"><div class="grow">固件更新</div><div class="r" id="stOta">—</div>
+          <svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></div>
+        <div class="li sel" id="rowQuota"><div class="grow">流量统计</div><div class="r" id="stQuota">—</div>
+          <svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></div>
+        <div class="li sel" id="rowSms"><div class="grow">短信</div><div class="r" id="stSms">—</div>
+          <svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></div>
+      </div>
+
+      <div class="card">
+        <div class="k">AT 命令</div>
+        <div class="muted" style="margin-top:4px">点输入框会弹出预设清单，选一条再点发送；也可以直接手输。</div>
+        <div class="atbox">
+          <input id="atCmd" type="text" list="atList" placeholder="输入或选择 AT 指令" value="AT+CGMR" autocomplete="off" spellcheck="false">
+          <button id="btnAtPick" aria-label="选择预设"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+        </div>
+        <datalist id="atList"></datalist>
+        <div class="btns"><button class="btn ghost" id="btnAt">发送</button><button class="btn ghost" id="btnAtClear">清空输出</button></div>
+        <textarea id="atOut" readonly placeholder="输出结果" style="margin-top:10px;min-height:130px"></textarea>
+      </div>
+
+      <div class="card tight">
+        <div class="li"><div class="grow">自动刷新</div>
+          <select id="selInterval" style="width:auto;min-width:100px;padding:8px 30px 8px 10px;font-size:13.5px">
+            <option value="5000">5 秒</option>
+            <option value="10000" selected>10 秒</option>
+            <option value="30000">30 秒</option>
+            <option value="0">关闭</option>
+          </select>
+        </div>
+        <div class="li"><div class="grow">设备地址</div><div class="r num" id="stHost">—</div></div>
+        <div class="li sel" id="rowLogout"><div class="grow">断开连接</div>
+          <svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></div>
+      </div>
+      <div class="muted" style="text-align:center;margin:14px 0 4px" id="stVersion">CPE数据看板 1.0</div>
+    </section>
+  </main>
+
+  <nav class="tabbar five">
+    <button data-go="connection" class="on"><svg viewBox="0 0 24 24"><path d="M3 13h3.5l2-6 3.5 12 2-6H21"/></svg><span>连接</span></button>
+    <button data-go="lockband"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2.4"/><path d="M8.5 10V7.5a3.5 3.5 0 0 1 7 0V10"/></svg><span>锁频</span></button>
+    <button data-go="wifi"><svg viewBox="0 0 24 24"><path d="M2.6 8.4a14 14 0 0 1 18.8 0"/><path d="M5.8 12.2a9 9 0 0 1 12.4 0"/><path d="M9 15.9a4.4 4.4 0 0 1 6 0"/><circle cx="12" cy="19.3" r="1.2"/></svg><span>Wi-Fi</span></button>
+    <button data-go="device"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="11" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/></svg><span>设备</span></button>
+    <button data-go="settings"><svg viewBox="0 0 24 24"><path d="M3.5 8.2h5.3M11.5 8.2h9"/><circle cx="10" cy="8.2" r="2.1"/><path d="M3.5 15.8h9M14.5 15.8h6"/><circle cx="12.9" cy="15.8" r="2.1"/></svg><span>设置</span></button>
+  </nav>
+</div>
+
+<div class="sheetmask" id="sheetMask">
+  <div class="sheet" id="sheet"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
