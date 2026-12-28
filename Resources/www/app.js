@@ -712,6 +712,7 @@
   /* ---------------- 远程访问 ---------------- */
   var REMOTE_KEY = "cpe.hosts";
   var LOCAL_ADDR = "192.168.17.1";
+  var SEED_V6 = "[2409:8a55:7040:a940::658]";
   function isPrivateHost(h) {
     h = String(h || "").replace(/^\[/, "").replace(/\]$/, "");
     if (h === "::1" || /^fe80:/i.test(h) || /^f[cd][0-9a-f]{2}:/i.test(h)) return true;
@@ -726,6 +727,9 @@
     } catch (e) { list = []; }
     if (!list.some(function (p) { return p.addr === LOCAL_ADDR; })) {
       list.unshift({ label: "家庭局域网", addr: LOCAL_ADDR });
+    }
+    if (!list.some(function (p) { return p.addr === SEED_V6; })) {
+      list.push({ label: "公网 IPv6（蜂窝）", addr: SEED_V6 });
     }
     return list;
   }
@@ -821,18 +825,16 @@
     var rows = "";
     if (wanV6) {
       var v6addr = "[" + wanV6 + "]";
-      var v6cur = hostOfState() === v6addr;
-      rows += '<div class="li sel" data-addr="' + esc(v6addr) + '">' +
-        '<div class="grow"><div style="font-size:14.5px">公网 IPv6 直连（蜂窝可用）</div>' +
-        '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(v6addr) + '</div></div>' +
-        '<span class="badge' + (v6cur ? ' g' : '') + '">' + (v6cur ? "当前" : "切换") + '</span></div>';
+      var v6known = list.some(function (p) { return p.addr === v6addr; });
+      if (!v6known) {
+        rows += '<div class="li sel" data-addr="' + esc(v6addr) + '">' +
+          '<div class="grow"><div style="font-size:14.5px">公网 IPv6 直连（蜂窝可用）</div>' +
+          '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(v6addr) + '</div></div>' +
+          '<span class="badge g">当前</span></div>';
+      }
     }
     var TG = "10.66.0.1";
     var tgcur = hostOfState() === TG;
-    rows += '<div class="li sel" data-addr="' + TG + '">' +
-      '<div class="grow"><div style="font-size:14.5px">WireGuard 隧道（需先连 VPN）</div>' +
-      '<div class="muted" style="font-size:11.5px;margin-top:2px">10.66.0.1 · 隧道内地址</div></div>' +
-      '<span class="badge' + (tgcur ? ' g' : '') + '">' + (tgcur ? "当前" : "切换") + '</span></div>';
     rows += list.map(function (p) {
       var cur = p.addr === hostOfState();
       return '<div class="li sel" data-addr="' + esc(p.addr) + '">' +
@@ -840,6 +842,12 @@
         '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(p.addr) + '</div></div>' +
         '<span class="badge' + (cur ? ' g' : '') + '">' + (cur ? "当前" : "切换") + '</span></div>';
     }).join("");
+    var TG = "10.66.0.1";
+    var tgcur = hostOfState() === TG;
+    rows += '<div class="li sel" data-addr="' + TG + '">' +
+      '<div class="grow"><div style="font-size:14.5px">WireGuard 隧道（需先连 VPN）</div>' +
+      '<div class="muted" style="font-size:11.5px;margin-top:2px">10.66.0.1 · 隧道内地址</div></div>' +
+      '<span class="badge' + (tgcur ? ' g' : '') + '">' + (tgcur ? "当前" : "切换") + '</span></div>';
     var s = openSheet('<h3>远程访问</h3>' +
       '<div class="card tight">' +
       '<div class="li"><div class="grow">当前入口</div><div class="r num">' + esc(hostOfState()) + '</div></div>' +
