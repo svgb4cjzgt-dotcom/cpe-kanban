@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="CPE看板">
-<meta name="theme-color" content="#f2f4f8">
-<title>CPE数据看板</title>
+<meta name="apple-mobile-web-app-title" content="SoftBank cpe">
+<meta name="theme-color" content="#f2f2f7">
+<title>SoftBank cpe</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <style>
@@ -226,6 +226,7 @@ nav.tabbar button.on{color:var(--brand)}
 .tabbar.five button{flex:1 1 20%;padding-left:2px;padding-right:2px}
 .tabbar.five button span{font-size:10.5px}
 </style>
+<link rel="stylesheet" href="ios.css">
 </head>
 <body>
 
@@ -234,8 +235,8 @@ nav.tabbar button.on{color:var(--brand)}
   <div class="logo">
     <svg viewBox="0 0 24 24"><path d="M4 18V9"/><path d="M9 18V6"/><path d="M14 18v-6"/><path d="M19 18v-3"/><circle cx="19" cy="6.5" r="1.6"/></svg>
   </div>
-  <h1>CPE数据看板</h1>
-  <p class="sub">面向 4G / 5G CPE 的设备管理工具<br>连接你的 SoftBank Air6，查看信号、锁定频段、管理设备</p>
+  <h1>SoftBank cpe</h1>
+  <p class="sub">连接你的 SoftBank Air6，<br>查看信号、锁定频段、管理设备</p>
 
   <div class="field"><label>设备地址</label><input id="host" type="text" inputmode="url" autocapitalize="none" autocorrect="off" value="192.168.17.1" autocomplete="off" spellcheck="false" placeholder="192.168.17.1 / IPv6 / https 隧道地址"></div>
   <div class="field"><label>管理密码</label><input id="pass" type="password" value="password" autocomplete="off" placeholder="路由器管理密码"></div>
