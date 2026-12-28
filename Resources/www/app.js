@@ -714,7 +714,7 @@
   var REMOTE_KEY = "cpe.hosts";
   var LOCAL_ADDR = "192.168.17.1";
   var SEED_V6 = "[2409:8a55:7040:a940::658]";
-  var SEED_HTTPS = "https://1c5ce022145cf7.app.lhr.life";
+  var SEED_HTTPS = "https://7b2fcf07.r22.cpolar.top";
   // 统一规范化地址：全角括号转半角、去路径、IPv6 裸地址自动补方括号；保留 http/https 前缀
   function normHost(h) {
     h = String(h || "").trim()
