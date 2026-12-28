@@ -41,7 +41,8 @@
         });
       });
     }
-    var url = path.indexOf("http") === 0 ? path : ("http://" + state.host + path);
+    var base = /^https?:\/\//i.test(state.host) ? "" : "http://";
+    var url = path.indexOf("http") === 0 ? path : (base + state.host + path);
     var opt = { cache: "no-store" };
     if (method === "POST") { opt.method = "POST"; opt.headers = { "Content-Type": "application/json" }; opt.body = body; }
     return fetch(url, opt).then(function (r) { return r.text(); }).catch(function () { return null; });
@@ -298,7 +299,7 @@
     renderClients(lanDevs);
     renderWifiClients(lanDevs);
     renderControls(mnet, cellData);
-    setText("#stHost", state.host);
+    setText("#stHost", bareHost(hostOfState()));
     setText("#stRemote", hostLabel(state.host));
     renderFlow(tr);
     setText("#stQuota", fmtBytes(num(pick(tr.monthBytes, q.monthBytes))) + " / 月");
@@ -713,17 +714,21 @@
   var REMOTE_KEY = "cpe.hosts";
   var LOCAL_ADDR = "192.168.17.1";
   var SEED_V6 = "[2409:8a55:7040:a940::658]";
-  // 统一规范化地址：全角括号转半角、去协议与路径、IPv6 裸地址自动补方括号
+  var SEED_HTTPS = "https://1c5ce022145cf7.app.lhr.life";
+  // 统一规范化地址：全角括号转半角、去路径、IPv6 裸地址自动补方括号；保留 http/https 前缀
   function normHost(h) {
     h = String(h || "").trim()
-      .replace(/[【「（〈]/g, "[").replace(/[】」）〉]/g, "]")
-      .replace(/^https?:\/\//i, "")
-      .replace(/\/.*$/, "");
+      .replace(/[【「（〈]/g, "[").replace(/[】」）〉]/g, "]");
+    var scheme = "";
+    if (/^https:\/\//i.test(h)) { scheme = "https://"; h = h.slice(8); }
+    else if (/^http:\/\//i.test(h)) { scheme = "http://"; h = h.slice(7); }
+    h = h.replace(/\/.*$/, "");
     if (h.indexOf(":") >= 0 && h.indexOf("[") < 0) h = "[" + h + "]";
-    return h;
+    return scheme + h;
   }
+  function bareHost(h) { return String(h || "").replace(/^https?:\/\//i, ""); }
   function isPrivateHost(h) {
-    h = String(h || "").replace(/^\[/, "").replace(/\]$/, "");
+    h = bareHost(h).replace(/^\[/, "").replace(/\]$/, "");
     if (h === "::1" || /^fe80:/i.test(h) || /^f[cd][0-9a-f]{2}:/i.test(h)) return true;
     if (h.indexOf(":") >= 0) return false;
     return /^192\.168\.|^10\.|^127\.|^172\.(1[6-9]|2\d|3[01])\.|^169\.254\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h);
@@ -734,6 +739,9 @@
       var raw = localStorage.getItem(REMOTE_KEY);
       if (raw) list = JSON.parse(raw) || [];
     } catch (e) { list = []; }
+    if (!list.some(function (p) { return p.addr === SEED_HTTPS; })) {
+      list.unshift({ label: "公网 https 隧道（手机蜂窝可用）", addr: SEED_HTTPS });
+    }
     if (!list.some(function (p) { return p.addr === LOCAL_ADDR; })) {
       list.unshift({ label: "家庭局域网", addr: LOCAL_ADDR });
     }
@@ -755,7 +763,8 @@
   function probeHost(addr) {
     var a = normHost(addr);
     if (!a) return Promise.reject(new Error("请填写地址"));
-    return fetch("http://" + a + "/ubus", {
+    var base = /^https?:\/\//i.test(a) ? "" : "http://";
+    return fetch(base + a + "/ubus", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         jsonrpc: "2.0", id: 1, method: "call",
@@ -779,7 +788,7 @@
         if (!v || !v.ubus_rpc_session) throw new Error("该地址未接受登录");
         state.sid = v.ubus_rpc_session;
         try { localStorage.setItem("cpe.host", a); } catch (e) { }
-        setText("#stHost", a);
+        setText("#stHost", bareHost(a));
         setText("#stRemote", hostLabel(a));
         refresh(); loadWifi(); loadIdentity();
       });
@@ -857,7 +866,7 @@
       '<span class="badge' + (tgcur ? ' g' : '') + '">' + (tgcur ? "当前" : "切换") + '</span></div>';
     var s = openSheet('<h3>远程访问</h3>' +
       '<div class="card tight">' +
-      '<div class="li"><div class="grow">当前入口</div><div class="r num">' + esc(hostOfState()) + '</div></div>' +
+      '<div class="li"><div class="grow">当前入口</div><div class="r num">' + esc(bareHost(hostOfState())) + '</div></div>' +
       '<div class="li"><div class="grow">隧道地址</div><div class="r num">10.66.0.1</div></div>' +
       (wanV6 ? '<div class="li"><div class="grow">公网 IPv6</div><div class="r num" style="font-size:11px">' + esc(wanV6) + '</div></div>' : '') +
       '<div class="li"><div class="grow">WAN IPv4</div><div class="r num">' + esc(wanIp || "—") + '</div></div>' +
@@ -866,7 +875,7 @@
       '<div class="k" style="margin:14px 4px 8px">入口列表</div>' +
       '<div class="card tight" id="rmList">' + rows + '</div>' +
       '<div class="k" style="margin:14px 4px 8px">新增远程入口</div>' +
-      '<input id="rmHost" type="text" placeholder="例如 [2409:8a55:7040:a940::658] 或 你的ddns域名" autocomplete="off" spellcheck="false">' +
+      '<input id="rmHost" type="text" inputmode="url" placeholder="https://xxx.lhr.life 或 [IPv6] 或 ddns 域名" autocomplete="off" spellcheck="false">' +
       '<div class="btns"><button class="btn ghost" id="rmTest">测试连通</button><button class="btn" id="rmAdd">保存并切换</button></div>' +
       '<div class="muted" id="rmStat" style="margin-top:10px;min-height:18px">' +
       '外网直接选「公网 IPv6 直连」，手机蜂窝数据即可；想要加密通道就先连 WireGuard 再选隧道入口。</div>' +
