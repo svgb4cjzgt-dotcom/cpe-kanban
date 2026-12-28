@@ -863,16 +863,9 @@
         (cur || p.addr === LOCAL_ADDR ? '' : '<button class="btn gray" data-del="' + esc(p.addr) + '" style="padding:5px 10px;font-size:12px;margin-right:6px">删除</button>') +
         '<span class="badge' + (cur ? ' g' : '') + '">' + (cur ? "当前" : "切换") + '</span></div>';
     }).join("");
-    var TG = "10.66.0.1";
-    var tgcur = hostOfState() === TG;
-    rows += '<div class="li sel" data-addr="' + TG + '">' +
-      '<div class="grow"><div style="font-size:14.5px">WireGuard 隧道（需先连 VPN）</div>' +
-      '<div class="muted" style="font-size:11.5px;margin-top:2px">10.66.0.1 · 隧道内地址</div></div>' +
-      '<span class="badge' + (tgcur ? ' g' : '') + '">' + (tgcur ? "当前" : "切换") + '</span></div>';
     var s = openSheet('<h3>远程访问</h3>' +
       '<div class="card tight">' +
       '<div class="li"><div class="grow">当前入口</div><div class="r num">' + esc(bareHost(hostOfState())) + '</div></div>' +
-      '<div class="li"><div class="grow">隧道地址</div><div class="r num">10.66.0.1</div></div>' +
       (wanV6 ? '<div class="li"><div class="grow">公网 IPv6</div><div class="r num" style="font-size:11px">' + esc(wanV6) + '</div></div>' : '') +
       '<div class="li"><div class="grow">WAN IPv4</div><div class="r num">' + esc(wanIp || "—") + '</div></div>' +
       '<div class="li"><div class="grow">外网可达性</div><div class="r">' + esc(wanState) + '</div></div>' +
