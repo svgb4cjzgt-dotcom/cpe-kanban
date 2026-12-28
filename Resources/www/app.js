@@ -1047,6 +1047,19 @@
     loadWifi();
     loadIdentity();
     startTimer();
+    firmwareProbe();
+  }
+
+  // 换到别的同型号机器时先探一下固件接口，避免界面一片空白却不说原因
+  function firmwareProbe() {
+    rpc("sios", "overview", {})
+      .then(function (v) {
+        try { localStorage.setItem("cpe.fw", "sios"); } catch (e) { }
+      })
+      .catch(function () {
+        try { localStorage.setItem("cpe.fw", "plain"); } catch (e) { }
+        toast("这台设备没运行 Sios 看板固件，部分数据读不到");
+      });
   }
 
   function startTimer() {
