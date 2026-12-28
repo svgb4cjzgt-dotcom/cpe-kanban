@@ -237,15 +237,15 @@ nav.tabbar button.on{color:var(--brand)}
   <h1>CPE数据看板</h1>
   <p class="sub">面向 4G / 5G CPE 的设备管理工具<br>连接你的 SoftBank Air6，查看信号、锁定频段、管理设备</p>
 
-  <div class="field"><label>设备地址</label><input id="host" type="text" inputmode="url" autocapitalize="none" autocorrect="off" value="192.168.17.1" autocomplete="off" spellcheck="false" placeholder="192.168.17.1 / IPv6 / https 域名"></div>
-  <div class="field"><label>管理密码</label><input id="pass" type="password" value="password" autocomplete="off"></div>
+  <div class="field"><label>设备地址</label><input id="host" type="text" inputmode="url" autocapitalize="none" autocorrect="off" value="192.168.17.1" autocomplete="off" spellcheck="false" placeholder="192.168.17.1 / IPv6 / https 隧道地址"></div>
+  <div class="field"><label>管理密码</label><input id="pass" type="password" value="password" autocomplete="off" placeholder="路由器管理密码"></div>
 
   <button id="btnConnect">信任并连接</button>
   <div id="cmsg">仅访问你填写的 CPE 地址，数据不外传</div>
 
   <div class="trust">
-    <h4>本地直连</h4>
-    <p>所有数据都在你的局域网内直接读取，不经过任何服务器。首次连接请确认手机已连上这台路由器的 Wi-Fi。</p>
+    <h4>适用于同型号设备</h4>
+    <p>填你手上这台设备的地址与密码即可，不绑定特定机器。在家连 Wi-Fi 填 192.168.17.1；在外面填这台设备自己的公网 IPv6 或 https 隧道地址。</p>
   </div>
 </div>
 
