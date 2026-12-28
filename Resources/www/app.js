@@ -173,6 +173,7 @@
       if (res[1]) state.cell = res[1];
       state.netdump = res[5];
       render(res[0], res[1], res[2], res[3], res[4], res[5]);
+      try { autoAddWanV6(); } catch (e) { }
       $("#topDot").classList.remove("off");
       return res;
     }).catch(function (e) {
@@ -713,8 +714,6 @@
   /* ---------------- 远程访问 ---------------- */
   var REMOTE_KEY = "cpe.hosts";
   var LOCAL_ADDR = "192.168.17.1";
-  var SEED_V6 = "[2409:8a55:7040:a940::658]";
-  var SEED_HTTPS = "https://5af682d1.r6.cpolar.cn";
   // 统一规范化地址：全角括号转半角、去路径、IPv6 裸地址自动补方括号；保留 http/https 前缀
   function normHost(h) {
     h = String(h || "").trim()
@@ -739,16 +738,21 @@
       var raw = localStorage.getItem(REMOTE_KEY);
       if (raw) list = JSON.parse(raw) || [];
     } catch (e) { list = []; }
-    if (!list.some(function (p) { return p.addr === SEED_HTTPS; })) {
-      list.unshift({ label: "公网 https 隧道（手机蜂窝可用）", addr: SEED_HTTPS });
-    }
     if (!list.some(function (p) { return p.addr === LOCAL_ADDR; })) {
       list.unshift({ label: "家庭局域网", addr: LOCAL_ADDR });
     }
-    if (!list.some(function (p) { return p.addr === SEED_V6; })) {
-      list.push({ label: "公网 IPv6（蜂窝）", addr: SEED_V6 });
-    }
     return list;
+  }
+  // 每台设备各自把自己当前拿到的公网 IPv6 收进入口列表，避免写死某一台机器的地址
+  function autoAddWanV6() {
+    var v6 = "";
+    try { v6 = wanV6FromDump(state.netdump); } catch (e) { v6 = ""; }
+    if (!v6) return;
+    var addr = "[" + v6 + "]";
+    var list = loadProfiles();
+    if (list.some(function (p) { return p.addr === addr; })) return;
+    list.push({ label: "公网 IPv6（蜂窝）", addr: addr });
+    saveProfiles(list);
   }
   function saveProfiles(list) {
     try { localStorage.setItem(REMOTE_KEY, JSON.stringify(list)); } catch (e) { }
@@ -856,6 +860,7 @@
       return '<div class="li sel" data-addr="' + esc(p.addr) + '">' +
         '<div class="grow"><div style="font-size:14.5px">' + esc(p.label || p.addr) + '</div>' +
         '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(p.addr) + '</div></div>' +
+        (cur || p.addr === LOCAL_ADDR ? '' : '<button class="btn gray" data-del="' + esc(p.addr) + '" style="padding:5px 10px;font-size:12px;margin-right:6px">删除</button>') +
         '<span class="badge' + (cur ? ' g' : '') + '">' + (cur ? "当前" : "切换") + '</span></div>';
     }).join("");
     var TG = "10.66.0.1";
@@ -875,14 +880,23 @@
       '<div class="k" style="margin:14px 4px 8px">入口列表</div>' +
       '<div class="card tight" id="rmList">' + rows + '</div>' +
       '<div class="k" style="margin:14px 4px 8px">新增远程入口</div>' +
-      '<input id="rmHost" type="text" inputmode="url" placeholder="https://xxx.lhr.life 或 [IPv6] 或 ddns 域名" autocomplete="off" spellcheck="false">' +
+      '<input id="rmHost" type="text" inputmode="url" placeholder="https://xxx.cpolar.cn 或 [IPv6] 或 ddns 域名" autocomplete="off" spellcheck="false">' +
       '<div class="btns"><button class="btn ghost" id="rmTest">测试连通</button><button class="btn" id="rmAdd">保存并切换</button></div>' +
       '<div class="muted" id="rmStat" style="margin-top:10px;min-height:18px">' +
-      '外网直接选「公网 IPv6 直连」，手机蜂窝数据即可；想要加密通道就先连 WireGuard 再选隧道入口。</div>' +
+      '外网直接选「公网 IPv6 直连」；手机流量没有 IPv6 时，把路由器上的 cpolar 地址填进「新增远程入口」，用 https 隧道即可。</div>' +
       '<div class="btns"><button class="btn gray" id="rmClose">关闭</button></div>');
     s.querySelector("#rmClose").onclick = closeSheet;
     var stat = s.querySelector("#rmStat");
     s.querySelector("#rmList").addEventListener("click", function (e) {
+      var del = e.target.closest ? e.target.closest("[data-del]") : null;
+      if (del) {
+        var da = del.getAttribute("data-del");
+        saveProfiles(loadProfiles().filter(function (p) { return p.addr !== da; }));
+        toast("已删除入口");
+        closeSheet();
+        setTimeout(openRemoteSheet, 120);
+        return;
+      }
       var b = e.target.closest ? e.target.closest("[data-addr]") : null;
       if (!b) return;
       var addr = b.getAttribute("data-addr");
@@ -1009,6 +1023,13 @@
         if (!v || !v.ubus_rpc_session) throw new Error("设备未建立管理会话");
         state.sid = v.ubus_rpc_session;
         try { localStorage.setItem("cpe.host", host); } catch (e) { }
+        if (host && host !== LOCAL_ADDR) {
+          var pl = loadProfiles();
+          if (!pl.some(function (p) { return p.addr === host; })) {
+            pl.push({ label: /^https:\/\//i.test(host) ? "https 隧道" : (isPrivateHost(host) ? "局域网地址" : "远程入口"), addr: host });
+            saveProfiles(pl);
+          }
+        }
         $("#cmsg").textContent = "连接成功";
         setTimeout(enter, 220);
       })
