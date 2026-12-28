@@ -529,7 +529,13 @@
     var b = (ov && ov.board) || {};
     var rel = b.release || {};
     setText("#dvModel", b.model || "SoftBank Air6");
-    setText("#dvVersion", rel.description || "—");
+    (function () {
+      // 固件里 release.description 有时把版本号写了两遍（如 "Sios 1.1.5 1.1.5"），这里去掉相邻重复
+      var raw = String(rel.description || rel.version || "—").replace(/\s+/g, " ").trim();
+      var parts = raw.split(" "), out = [];
+      for (var i = 0; i < parts.length; i++) { if (i === 0 || parts[i] !== parts[i - 1]) out.push(parts[i]); }
+      setText("#dvVersion", out.join(" "));
+    })();
     setText("#dvUptime", fmtUptime(num(((ov && ov.system) || {}).uptime || (ov && ov.uptime))));
     var sub = (rad && rad.subscription) || {};
     setText("#dvSim", rad && rad.simReady === true ? "已就绪" : (rad && rad.simReady === false ? "未检测到" : "—"));
