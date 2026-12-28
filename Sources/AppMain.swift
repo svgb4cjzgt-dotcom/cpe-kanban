@@ -75,11 +75,18 @@ final class ApiBridge: NSObject, WKScriptMessageHandler {
             .replacingOccurrences(of: "（", with: "[")
             .replacingOccurrences(of: "）", with: "]")
             .trimmingCharacters(in: .whitespacesAndNewlines)
+        var scheme = "http"
+        if host.hasPrefix("https://") {
+            scheme = "https"
+            host = String(host.dropFirst(8))
+        } else if host.hasPrefix("http://") {
+            host = String(host.dropFirst(7))
+        }
         if host.contains(":"), !host.contains("[") { host = "[" + host + "]" }
         let method = (body["method"] as? String) ?? "GET"
         let payload = (body["body"] as? String) ?? ""
 
-        let urlString = path.hasPrefix("http") ? path : ("http://" + host + path)
+        let urlString = path.hasPrefix("http") ? path : (scheme + "://" + host + path)
         guard let url = URL(string: urlString) else {
             DispatchQueue.main.async { [weak self] in
                 let js = "__cpeHostDone(\(id.intValue), false, \(ApiBridge.jsString("地址无法解析，请检查设备地址格式")));"
