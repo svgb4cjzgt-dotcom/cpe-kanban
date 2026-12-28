@@ -815,10 +815,18 @@
       }
     }
     var wanV6 = wanV6FromDump(state.netdump);
-    var wanState = wanV6 ? "WireGuard 隧道（经 IPv6 承载）"
+    var wanState = wanV6 ? "公网 IPv6 直连可用"
       : (!wanIp ? "—"
-        : (isPrivateHost(wanIp) ? "运营商内网（走 WireGuard 隧道）" : "公网地址"));
+        : (isPrivateHost(wanIp) ? "运营商内网" : "公网地址"));
     var rows = "";
+    if (wanV6) {
+      var v6addr = "[" + wanV6 + "]";
+      var v6cur = hostOfState() === v6addr;
+      rows += '<div class="li sel" data-addr="' + esc(v6addr) + '">' +
+        '<div class="grow"><div style="font-size:14.5px">公网 IPv6 直连（蜂窝可用）</div>' +
+        '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(v6addr) + '</div></div>' +
+        '<span class="badge' + (v6cur ? ' g' : '') + '">' + (v6cur ? "当前" : "切换") + '</span></div>';
+    }
     var TG = "10.66.0.1";
     var tgcur = hostOfState() === TG;
     rows += '<div class="li sel" data-addr="' + TG + '">' +
@@ -846,7 +854,7 @@
       '<input id="rmHost" type="text" placeholder="例如 [2409:8a55:7040:a940::658] 或 你的ddns域名" autocomplete="off" spellcheck="false">' +
       '<div class="btns"><button class="btn ghost" id="rmTest">测试连通</button><button class="btn" id="rmAdd">保存并切换</button></div>' +
       '<div class="muted" id="rmStat" style="margin-top:10px;min-height:18px">' +
-      '外网访问：先在 iPhone 上打开 WireGuard 并连上（导入下方二维码配置），再点上面的隧道入口即可。</div>' +
+      '外网直接选「公网 IPv6 直连」，手机蜂窝数据即可；想要加密通道就先连 WireGuard 再选隧道入口。</div>' +
       '<div class="btns"><button class="btn gray" id="rmClose">关闭</button></div>');
     s.querySelector("#rmClose").onclick = closeSheet;
     var stat = s.querySelector("#rmStat");
