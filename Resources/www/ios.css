@@ -292,3 +292,174 @@ button:active{transform:none}
 #connect .field input[type=text]:focus,
 #connect .field input[type=password]:focus{outline:0;border:0}
 
+/* ============================================================
+   Seal 风格皮肤（照 Seal 1.2.0 的观感：绿色主色、白色大圆角卡片、
+   图标列表、浮动胶囊 Dock、分段进度）
+   ============================================================ */
+
+:root{
+  --brand:#23C55E;
+  --brand-soft:rgba(35,197,94,.12);
+  --good:#23C55E;
+  --r:20px;
+}
+
+html,body{background:#f4f8fb}
+body{
+  padding-bottom:calc(104px + env(safe-area-inset-bottom));
+  background:linear-gradient(180deg,#ffffff 0%,#f2f7fb 38%,#eaf1f8 100%);
+  background-attachment:fixed;
+}
+
+/* 顶部导航：轻透，去掉分割线 */
+header{
+  background:transparent;border-bottom:0;
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+  padding:calc(4px + env(safe-area-inset-top)) 18px 4px;
+}
+#topCarrier{font-size:19px;font-weight:800;letter-spacing:-.03em}
+#topGen{font-size:13px;color:rgba(60,60,67,.55)}
+#btnReload{background:#fff;box-shadow:0 1px 3px rgba(16,42,67,.06);width:36px;height:36px}
+#btnReload svg{stroke:var(--brand);stroke-width:2.2}
+
+main{padding:8px 18px 12px}
+
+/* 大标题：Seal 那种超粗黑标题 */
+main > .tab > h2.t:first-child,
+h2.t{
+  font-size:34px;font-weight:800;letter-spacing:-.045em;color:#0b0f14;
+}
+main > .tab > h2.t:first-child{margin:8px 2px 14px}
+h2.t:not(:first-child){font-size:19px;font-weight:800;letter-spacing:-.02em;margin:26px 2px 10px}
+
+/* 卡片：白色，20 圆角，极淡阴影 */
+.card{
+  background:#fff;border-radius:20px;padding:16px 18px;margin-bottom:14px;
+  box-shadow:0 2px 12px rgba(16,42,67,.05);
+}
+.card.tight{padding:2px 18px}
+
+/* 列表行：圆角图标位 + 缩进细线 */
+.li{min-height:56px;padding:10px 0;font-size:17px}
+.li + .li::before{left:0;right:0;background:rgba(60,60,67,.12)}
+.li .grow{font-weight:600;letter-spacing:-.02em;font-size:16.5px}
+.li .r{font-size:15.5px;font-weight:500;color:rgba(60,60,67,.5)}
+.chev{stroke:rgba(60,60,67,.28);width:15px;height:15px}
+
+/* 设置页：每行前面一个彩色圆角图标（Seal 的图标列表） */
+.li.sel{padding-left:46px}
+.li.sel::before{
+  content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);
+  width:34px;height:34px;border-radius:11px;background-color:rgba(120,120,128,.14);
+  background-repeat:no-repeat;background-position:center;background-size:19px 19px;
+}
+.li.sel + .li.sel::after{
+  content:"";position:absolute;left:46px;right:0;top:0;height:.5px;background:rgba(60,60,67,.12);
+}
+#rowRemote::before{background-color:#3B82F6;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round'><circle cx='12' cy='12' r='9'/><path d='M3 12h18'/><path d='M12 3c2.6 3.2 2.6 14.8 0 18-2.6-3.2-2.6-14.8 0-18z'/></svg>")}
+#rowQuotaWarn::before{background-color:#FF9F0A;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9a6 6 0 1 1 12 0c0 4.5 1.6 5.6 2 6H4c.4-.4 2-1.5 2-6z'/><path d='M10 19.5a2.2 2.2 0 0 0 4 0'/></svg>")}
+#rowLog::before{background-color:#34C759;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/><path d='M14 3v5h5'/><path d='M9 13h6M9 17h4'/></svg>")}
+#rowDiag::before{background-color:#AF52DE;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M3 12h4l3-7 4 14 3-7h4'/></svg>")}
+#rowOta::before{background-color:#0A84FF;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M12 4v10'/><path d='M8 11l4 4 4-4'/><path d='M5 19h14'/></svg>")}
+#rowQuota::before{background-color:#FF375F;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M5 19V11M10 19V5M15 19v-6M20 19H4'/></svg>")}
+#rowSms::before{background-color:#30D158;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M20 11.5a7.5 7.5 0 0 1-7.5 7.5H8l-4 3V11.5A7.5 7.5 0 0 1 11.5 4h1A7.5 7.5 0 0 1 20 11.5z'/></svg>")}
+#rowLogout::before{background-color:#FF3B30;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3'/><path d='M10 8l-4 4 4 4'/><path d='M6 12h9'/></svg>")}
+.li.sel:active{background:rgba(120,120,128,.06)}
+
+/* Wi-Fi 频段行：三色 wifi 图标 + 副标题单行省略 */
+.li.sel[data-band]::before{
+  background-color:#34C759;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='1.9' stroke-linecap='round'><path d='M2.5 8.5a15 15 0 0 1 19 0'/><path d='M6 12.5a10 10 0 0 1 12 0'/><path d='M9.5 16.3a5 5 0 0 1 5 0'/><circle cx='12' cy='19.6' r='1' fill='%23fff' stroke='none'/></svg>")
+}
+.li.sel[data-band="5g"]::before{background-color:#0A84FF}
+.li.sel[data-band="6g"]::before{background-color:#AF52DE}
+.li .grow{min-width:0}
+.li.sel .muted{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.li .badge{flex:none;white-space:nowrap}
+.li.sel .grow > div:first-child{font-size:17px;font-weight:700;letter-spacing:-.02em}
+
+/* 评分/数值 */
+.score b{font-size:52px;font-weight:800;letter-spacing:-.05em}
+.score span{font-size:14px;color:rgba(60,60,67,.45);font-weight:600}
+.badge{
+  padding:6px 12px;border-radius:100px;font-size:13px;font-weight:700;
+  background:rgba(120,120,128,.10);color:rgba(60,60,67,.55);
+}
+.badge.g{background:rgba(35,197,94,.13);color:#17914a}
+.badge.w{background:rgba(255,159,10,.14);color:#c26a00}
+.badge.b{background:rgba(255,59,48,.12);color:#d70015}
+
+/* 分段胶囊进度条（Seal 的进度样式） */
+.bars{gap:4px;height:10px;margin-top:6px}
+.bars i{border-radius:100px;background:rgba(120,120,128,.16)}
+.bars i.on{background:var(--brand)}
+.bar{height:8px;border-radius:100px;background:rgba(120,120,128,.16);margin-top:8px}
+.bar i{border-radius:100px;background:var(--brand)}
+.flowbar{height:8px;border-radius:100px;background:rgba(120,120,128,.16)}
+.flowbar i{border-radius:100px;background:var(--brand)}
+
+/* 按钮：绿色实心 / 浅绿 / 灰 / 红 */
+.btn{
+  height:52px;border-radius:16px;font-size:17px;font-weight:700;letter-spacing:-.01em;
+  background:var(--brand);color:#fff;box-shadow:0 6px 18px rgba(35,197,94,.24);
+}
+.btn.ghost{background:rgba(35,197,94,.10);color:#17914a;box-shadow:none}
+.btn.gray{background:#f0f2f5;color:#3c3c43;box-shadow:none}
+.btn.danger{background:rgba(255,59,48,.10);color:#ff3b30;box-shadow:none}
+.btn.sm{height:42px;font-size:15px;border-radius:13px}
+
+/* 标签徽标（载波 P/ SCC） */
+.tag{background:var(--brand-soft);color:#17914a;border-radius:8px}
+.tag.scc{background:rgba(120,120,128,.10);color:rgba(60,60,67,.5)}
+
+/* 频段方块：Seal 那种柔和大圆角 */
+.band{border-radius:14px;background:rgba(120,120,128,.08);font-weight:600}
+.band.on{background:#fff;color:var(--brand);box-shadow:0 0 0 1.6px var(--brand) inset,0 2px 8px rgba(35,197,94,.12)}
+
+/* 开关保持系统绿 */
+.switch.on{background:var(--brand)}
+
+/* 连接页：绿色圆角图标 + 超粗标题 */
+.logo{
+  background:linear-gradient(180deg,#35D36F 0%,#1FAF52 100%);
+  box-shadow:0 12px 28px rgba(35,197,94,.26);border-radius:24px;width:88px;height:88px;
+}
+#connect h1{font-size:36px;font-weight:800;letter-spacing:-.045em}
+#connect .sub{font-size:15px;color:rgba(60,60,67,.55)}
+#btnConnect{border-radius:16px;box-shadow:0 8px 22px rgba(35,197,94,.26);height:52px}
+#btnConnect:active{background:#1FAF52}
+.field{border-radius:16px;height:54px}
+.trust{border-radius:20px;box-shadow:0 2px 12px rgba(16,42,67,.05)}
+
+/* 底部：浮动胶囊 Dock */
+nav.tabbar{
+  left:14px;right:14px;bottom:calc(12px + env(safe-area-inset-bottom));
+  border-radius:30px;border:0;
+  background:rgba(255,255,255,.90);
+  backdrop-filter:saturate(180%) blur(24px);
+  -webkit-backdrop-filter:saturate(180%) blur(24px);
+  box-shadow:0 10px 30px rgba(16,42,67,.13),0 1px 0 rgba(255,255,255,.7) inset;
+  padding:9px 8px;gap:2px;
+}
+nav.tabbar button{
+  color:rgba(60,60,67,.45);font-size:11px;font-weight:600;gap:2px;padding:0;
+  border-radius:20px;
+}
+nav.tabbar button svg{
+  width:24px;height:24px;stroke-width:1.8;padding:6px;border-radius:15px;
+  box-sizing:content-box;transition:background .18s ease,stroke .18s ease;
+}
+nav.tabbar button.on{color:var(--brand)}
+nav.tabbar button.on svg{background:var(--brand);stroke:#fff;stroke-width:2}
+nav.tabbar button.on span{font-weight:700}
+
+/* Toast 与 sheet 跟随新圆角 */
+.toast{bottom:calc(112px + env(safe-area-inset-bottom))}
+.sheet{border-radius:22px 22px 0 0}
+.sheet h3{font-weight:800;letter-spacing:-.03em}
+
+/* 两列数值块 */
+.grid4{gap:20px 14px}
+.cell .v{font-size:26px;font-weight:800;letter-spacing:-.03em}
+.cell .k{font-size:12.5px;color:rgba(60,60,67,.5)}
+
