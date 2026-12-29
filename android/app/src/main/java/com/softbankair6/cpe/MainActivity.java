@@ -2,6 +2,11 @@ package com.softbankair6.cpe;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.RouteInfo;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.webkit.JavascriptInterface;
@@ -15,6 +20,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
 import java.net.URL;
 
 public class MainActivity extends Activity {
@@ -65,6 +71,32 @@ public class MainActivity extends Activity {
 
     /** 把 JS 里的 fetch 请求转到原生 HTTP，绕开 WebView 的跨域限制 */
     public class Bridge {
+
+        /** 当前 Wi-Fi 的默认网关地址，页面据此自动填出设备地址 */
+        @JavascriptInterface
+        public String getGateway() {
+            try {
+                ConnectivityManager cm = (ConnectivityManager)
+                        getSystemService(Context.CONNECTIVITY_SERVICE);
+                if (cm == null) return "";
+                Network net = cm.getActiveNetwork();
+                if (net == null) return "";
+                LinkProperties lp = cm.getLinkProperties(net);
+                if (lp == null) return "";
+                for (RouteInfo r : lp.getRoutes()) {
+                    if (r.isDefaultRoute() && !r.isIPv6Route()) {
+                        InetAddress gw = r.getGateway();
+                        if (gw != null) {
+                            String ip = gw.getHostAddress();
+                            if (ip != null && ip.length() > 0) return ip;
+                        }
+                    }
+                }
+                return "";
+            } catch (Exception e) {
+                return "";
+            }
+        }
 
         @JavascriptInterface
         public String request(String url, String method, String body) {

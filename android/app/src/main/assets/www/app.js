@@ -31,21 +31,26 @@
     f(ok ? text : null);
   };
 
-  function hostFetch(path, method, body) {
+  // 对任意地址发一次请求（探测局域网里哪台设备活着时用）
+  function rawFetch(addr, path, method, body) {
     if (NATIVE) {
       return new Promise(function (resolve) {
         var id = ++seq;
         waits[id] = resolve;
         window.webkit.messageHandlers.cpeHost.postMessage({
-          id: id, host: state.host, path: path, method: method || "GET", body: body || ""
+          id: id, host: addr, path: path, method: method || "GET", body: body || ""
         });
       });
     }
-    var base = /^https?:\/\//i.test(state.host) ? "" : "http://";
-    var url = path.indexOf("http") === 0 ? path : (base + state.host + path);
+    var base = /^https?:\/\//i.test(addr) ? "" : "http://";
+    var url = path.indexOf("http") === 0 ? path : (base + addr + path);
     var opt = { cache: "no-store" };
     if (method === "POST") { opt.method = "POST"; opt.headers = { "Content-Type": "application/json" }; opt.body = body; }
     return fetch(url, opt).then(function (r) { return r.text(); }).catch(function () { return null; });
+  }
+
+  function hostFetch(path, method, body) {
+    return rawFetch(state.host, path, method, body);
   }
 
   function rpc(object, method, args, owner) {
@@ -720,6 +725,55 @@
   /* ---------------- 远程访问 ---------------- */
   var REMOTE_KEY = "cpe.hosts";
   var LOCAL_ADDR = "192.168.17.1";
+
+  /* ---------------- 自动识别设备地址 ----------------
+     网页层读不到 Wi-Fi 网关，所以：安卓由原生给出当前默认网关，
+     iOS 没有对应接口，就按常见网关地址并发探测，谁答应 ubus 就是谁。 */
+  var GATEWAY_CANDIDATES = [
+    "192.168.17.1", "192.168.1.1", "192.168.0.1",
+    "192.168.31.1", "192.168.8.1", "192.168.100.1"
+  ];
+  var PROBE_BODY = JSON.stringify({
+    jsonrpc: "2.0", id: 1, method: "call",
+    params: ["00000000000000000000000000000000", "session", "access", {}]
+  });
+
+  function probeAlive(addr) {
+    return rawFetch(addr, "/ubus", "POST", PROBE_BODY).then(function (text) {
+      return !!text && text.indexOf("jsonrpc") >= 0;
+    }).catch(function () { return false; });
+  }
+
+  function candidateList() {
+    var list = [];
+    try {
+      if (window.AndroidBridge && window.AndroidBridge.getGateway) {
+        var g = normHost(window.AndroidBridge.getGateway());
+        if (g) list.push(g);
+      }
+    } catch (e) { }
+    for (var i = 0; i < GATEWAY_CANDIDATES.length; i++) {
+      if (list.indexOf(GATEWAY_CANDIDATES[i]) < 0) list.push(GATEWAY_CANDIDATES[i]);
+    }
+    return list;
+  }
+
+  function autodetectHost() {
+    var list = candidateList();
+    return new Promise(function (resolve) {
+      var settled = false, left = list.length;
+      function finish(v) { if (!settled) { settled = true; resolve(v); } }
+      list.forEach(function (addr) {
+        probeAlive(addr).then(function (ok) {
+          if (ok) finish(addr);
+          else if (--left === 0) finish("");
+        });
+      });
+      setTimeout(function () { finish(""); }, 5000);
+    });
+  }
+
+
   // 统一规范化地址：全角括号转半角、去路径、IPv6 裸地址自动补方括号；保留 http/https 前缀
   function normHost(h) {
     h = String(h || "").trim()
@@ -1011,7 +1065,7 @@
 
   /* ---------------- 交互绑定 ---------------- */
   $("#btnConnect").addEventListener("click", function () {
-    var host = normHost($("#host").value);
+    var host = normHost($("#host").value) || LOCAL_ADDR;
     var pass = $("#pass").value || "";
     if (!host) { $("#cmsg").textContent = "请输入设备地址"; return; }
     state.host = host; state.pass = pass;
@@ -1562,12 +1616,27 @@
   }
 
   /* ---------------- 启动 ---------------- */
+  var hadSavedHost = false;
   try {
     // 不保存任何账号密码：清掉历史版本可能留下的凭据键
     ["cpe.pass", "cpe.pwd", "cpe.user", "cpe.username", "cpe.password"].forEach(function (k) {
       try { localStorage.removeItem(k); } catch (e) { }
     });
     var saved = localStorage.getItem("cpe.host");
-    if (saved) $("#host").value = saved;
+    if (saved) { $("#host").value = saved; hadSavedHost = true; }
   } catch (e) { }
+
+  // 没有连接记录时才去识别当前网络，免得盖掉上次用过的远程入口
+  if (!hadSavedHost) {
+    autodetectHost().then(function (a) {
+      var box = $("#host");
+      if (!box || String(box.value || "").trim()) return;
+      if (a) {
+        box.value = a;
+        try { $("#cmsg").textContent = ""; } catch (e) { }
+      } else {
+        $("#cmsg").textContent = "未识别到设备，请手动填写地址";
+      }
+    });
+  }
 })();
