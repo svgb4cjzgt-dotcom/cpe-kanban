@@ -285,12 +285,18 @@ button:active{transform:none}
 
 /* 连接页输入框：原生无框行内输入（放最后以压过通用 input 规则） */
 #connect .field input[type=text],
-#connect .field input[type=password]{
+#connect .field input[type=password],
+#connect .field input.npw{
   border:0;background:transparent;border-radius:0;padding:0;height:auto;
   font-size:17px;color:var(--ink);
 }
 #connect .field input[type=text]:focus,
-#connect .field input[type=password]:focus{outline:0;border:0}
+#connect .field input[type=password]:focus,
+#connect .field input.npw:focus{outline:0;border:0}
+
+/* 密码框伪装成普通输入框：避开系统密码管理器的自动填充与“保存密码”提示，
+   视觉上仍以圆点显示 */
+#connect .field input.npw{-webkit-text-security:disc;text-security:disc}
 
 /* ============================================================
    柔和界面风（与 192.168.17.1 面板 cool-sios.css 同一套色板：

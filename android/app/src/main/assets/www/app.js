@@ -1030,6 +1030,8 @@
           }
         }
         $("#cmsg").textContent = "连接成功";
+        // 密码只在内存里用于本次会话，登录后立即从输入框清掉
+        try { $("#pass").value = ""; } catch (e) { }
         setTimeout(enter, 220);
       })
       .catch(function (e) {
@@ -1561,6 +1563,10 @@
 
   /* ---------------- 启动 ---------------- */
   try {
+    // 不保存任何账号密码：清掉历史版本可能留下的凭据键
+    ["cpe.pass", "cpe.pwd", "cpe.user", "cpe.username", "cpe.password"].forEach(function (k) {
+      try { localStorage.removeItem(k); } catch (e) { }
+    });
     var saved = localStorage.getItem("cpe.host");
     if (saved) $("#host").value = saved;
   } catch (e) { }
