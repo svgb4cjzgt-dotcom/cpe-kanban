@@ -6,7 +6,7 @@ on:
 jobs:
   build:
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -19,10 +19,11 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
-      - name: Generate Xcode project
+      # ---------------- SoftBank cpe（CPEKanban） ----------------
+      - name: Generate Xcode project (CPEKanban)
         run: xcodegen generate
 
-      - name: Build (unsigned)
+      - name: Build CPEKanban (unsigned)
         run: |
           set -o pipefail
           xcodebuild \
@@ -37,7 +38,7 @@ jobs:
             DEVELOPMENT_TEAM="" \
             build
 
-      - name: Package unsigned IPA
+      - name: Package CPEKanban IPA
         run: |
           set -e
           APP="build/Build/Products/Release-iphoneos/CPEKanban.app"
@@ -48,9 +49,49 @@ jobs:
           zip -qry CPEKanban-unsigned.ipa Payload
           ls -lh CPEKanban-unsigned.ipa
 
-      - name: Upload IPA
+      # ---------------- Cell-Z ----------------
+      - name: Generate Xcode project (CellZ)
+        run: |
+          cd cellz
+          xcodegen generate
+
+      - name: Build CellZ (unsigned)
+        run: |
+          set -o pipefail
+          cd cellz
+          xcodebuild \
+            -project CellZ.xcodeproj \
+            -scheme CellZ \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Package CellZ IPA
+        run: |
+          set -e
+          APP="cellz/build/Build/Products/Release-iphoneos/CellZ.app"
+          test -d "$APP"
+          rm -rf cellz-out && mkdir -p cellz-out/Payload
+          cp -R "$APP" cellz-out/Payload/
+          cd cellz-out
+          zip -qry CellZ-unsigned.ipa Payload
+          ls -lh CellZ-unsigned.ipa
+
+      - name: Upload CPEKanban IPA
         uses: actions/upload-artifact@v4
         with:
           name: CPEKanban-unsigned-ipa
           path: out/CPEKanban-unsigned.ipa
+          if-no-files-found: error
+
+      - name: Upload CellZ IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: CellZ-unsigned-ipa
+          path: cellz-out/CellZ-unsigned.ipa
           if-no-files-found: error
