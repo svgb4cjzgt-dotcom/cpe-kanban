@@ -285,12 +285,18 @@ button:active{transform:none}
 
 /* 连接页输入框：原生无框行内输入（放最后以压过通用 input 规则） */
 #connect .field input[type=text],
-#connect .field input[type=password]{
+#connect .field input[type=password],
+#connect .field input.npw{
   border:0;background:transparent;border-radius:0;padding:0;height:auto;
   font-size:17px;color:var(--ink);
 }
 #connect .field input[type=text]:focus,
-#connect .field input[type=password]:focus{outline:0;border:0}
+#connect .field input[type=password]:focus,
+#connect .field input.npw:focus{outline:0;border:0}
+
+/* 密码框伪装成普通输入框：避开系统密码管理器的自动填充与“保存密码”提示，
+   视觉上仍以圆点显示 */
+#connect .field input.npw{-webkit-text-security:disc;text-security:disc}
 
 /* ============================================================
    柔和界面风（与 192.168.17.1 面板 cool-sios.css 同一套色板：
@@ -313,7 +319,7 @@ button:active{transform:none}
 
 html,body{background:#f1f5f9}
 body{
-  padding-bottom:calc(104px + env(safe-area-inset-bottom));
+  padding-bottom:calc(124px + env(safe-area-inset-bottom));
   background:#f1f5f9;
   color:#1f2937;
 }
@@ -458,17 +464,52 @@ nav.tabbar{
   box-shadow:0 12px 32px rgba(148,163,184,.32),0 1px 0 rgba(255,255,255,.8) inset;
   padding:9px 8px;gap:2px;
 }
+nav.tabbar{
+  -webkit-tap-highlight-color:transparent;
+  isolation:isolate;
+}
 nav.tabbar button{
-  color:#94a3b8;font-size:11px;font-weight:600;gap:2px;padding:0;
-  border-radius:20px;
+  color:#94a3b8;font-size:11px;font-weight:600;gap:3px;padding:0;height:auto;
+  border-radius:20px;background:transparent !important;border:0;
+  -webkit-appearance:none;appearance:none;
+  -webkit-tap-highlight-color:transparent;
+  outline:none !important;
 }
 nav.tabbar button svg{
-  width:24px;height:24px;stroke-width:1.8;padding:6px;border-radius:15px;
-  box-sizing:content-box;transition:background .18s ease,stroke .18s ease;
+  width:40px !important;height:40px !important;
+  padding:8px !important;box-sizing:border-box !important;
+  border-radius:13px !important;
+  background-color:transparent !important;
+  stroke:#94a3b8 !important;stroke-width:1.8;
+  box-shadow:none !important;
+  -webkit-transform:translateZ(0);
+  transform:translateZ(0);
+  -webkit-backface-visibility:hidden;
+  backface-visibility:hidden;
+  transition:background-color .18s ease,stroke .18s ease;
+}
+/* 点击/焦点/悬停残留：一律不留底色，避免白块与残影 */
+nav.tabbar button:active,
+nav.tabbar button:focus,
+nav.tabbar button:focus-visible,
+nav.tabbar button:hover,
+nav.tabbar button:active svg,
+nav.tabbar button:focus svg,
+nav.tabbar button:focus-visible svg,
+nav.tabbar button:hover svg,
+nav.tabbar button:active span,
+nav.tabbar button:focus span{
+  background-color:transparent !important;
+  box-shadow:none !important;
+  outline:none !important;
 }
 nav.tabbar button.on{color:var(--brand)}
-nav.tabbar button.on svg{background:var(--brand);stroke:#fff;stroke-width:2;box-shadow:0 6px 16px rgba(99,102,241,.32)}
-nav.tabbar button.on span{font-weight:700}
+nav.tabbar button.on svg{
+  background-color:var(--brand) !important;
+  stroke:#fff !important;
+  box-shadow:0 6px 16px rgba(99,102,241,.28) !important;
+}
+nav.tabbar button span{line-height:1.25;display:block}
 
 /* Toast 与 sheet */
 .toast{bottom:calc(112px + env(safe-area-inset-bottom))}
@@ -504,4 +545,39 @@ pre,code,.out{
 output,.outbox,textarea{
   background:#f1f5f9 !important;border:0 !important;border-radius:16px !important;color:#334155 !important;
 }
+
+/* ===== 远程访问弹层：入口列表行修正 ===== */
+/* 行内按钮不再通栏撑满，恢复小胶囊尺寸 */
+.li .btn,
+.li .btn.gray,
+.li .btn.ghost{
+  width:auto;flex:0 0 auto;align-self:center;
+  height:auto;min-height:0;
+  padding:7px 13px;font-size:12.5px;font-weight:600;
+  border-radius:10px;line-height:1.15;letter-spacing:0;
+  box-shadow:none;margin-right:6px;
+}
+.li .btn.gray{background:#f1f5f9;color:#64748b}
+.li .grow{flex:1 1 auto;min-width:0}
+.li .grow > div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* 入口行左侧图标：淡底地球 */
+.li[data-addr]::before{
+  background-color:#eef2f7;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='1.7' stroke-linecap='round'><circle cx='12' cy='12' r='8.5'/><path d='M3.5 12h17'/><path d='M12 3.5c2.5 3 2.5 14 0 17-2.5-3-2.5-14 0-17z'/></svg>");
+}
+.li[data-addr] .badge{font-size:12.5px;padding:5px 11px}
+
+/* 新增入口输入框 */
+#rmHost{
+  background:#f1f5f9 !important;border:0 !important;border-radius:16px !important;
+  height:52px;padding:0 16px;font-size:15px;color:#1f2937 !important;
+  box-shadow:none !important;
+}
+#rmHost:focus{
+  background:#fff !important;
+  box-shadow:0 0 0 4px rgba(99,102,241,.20) !important;outline:0 !important;
+}
+#rmHost::placeholder{color:#94a3b8}
+
 
