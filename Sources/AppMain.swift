@@ -39,7 +39,7 @@ struct RootView: View {
                 EmptyView()
             }
         }
-        .preferredColorScheme(.light)
+        .preferredColorScheme(.dark)
     }
 }
 
@@ -267,13 +267,15 @@ struct WebContainer: UIViewRepresentable {
     }
 }
 
-// MARK: - 配色
+// MARK: - 配色（与 Cell-Z 同一套：墨黑画布 + 薄荷绿主色）
 
 enum Palette {
-    static let bg = Color(red: 0.949, green: 0.957, blue: 0.973)
-    static let ink = Color(red: 0.059, green: 0.090, blue: 0.165)
-    static let ink2 = Color(red: 0.420, green: 0.447, blue: 0.502)
-    static let brand = Color(red: 0.357, green: 0.424, blue: 0.941)
+    static let bg = Color(red: 0.031, green: 0.047, blue: 0.063)   // #080c10
+    static let card = Color(red: 0.063, green: 0.094, blue: 0.125) // #101820
+    static let ink = Color(red: 0.914, green: 0.941, blue: 0.969)  // #e9f0f7
+    static let ink2 = Color(red: 0.490, green: 0.545, blue: 0.600) // #7d8b99
+    static let brand = Color(red: 0.000, green: 0.839, blue: 0.561) // #00d68f
+    static let brandInk = Color(red: 0.016, green: 0.071, blue: 0.051) // #04120d
 }
 
 // MARK: - 加载态
@@ -290,7 +292,7 @@ struct LoadingView: View {
                     .shadow(color: Palette.brand.opacity(0.32), radius: 14, y: 8)
                 Image(systemName: "chart.bar.fill")
                     .font(.system(size: 26, weight: .semibold))
-                    .foregroundColor(.white)
+                    .foregroundColor(Palette.brandInk)
             }
 
             Text("正在启动")
@@ -324,7 +326,7 @@ struct FailureView: View {
                     .shadow(color: Palette.brand.opacity(0.32), radius: 14, y: 8)
                 Image(systemName: "chart.bar.fill")
                     .font(.system(size: 26, weight: .semibold))
-                    .foregroundColor(.white)
+                    .foregroundColor(Palette.brandInk)
             }
             .padding(.bottom, 22)
 
@@ -344,7 +346,7 @@ struct FailureView: View {
             Button(action: retry) {
                 Text("重试")
                     .font(.system(size: 17, weight: .semibold))
-                    .foregroundColor(.white)
+                    .foregroundColor(Palette.brandInk)
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)
                     .background(Palette.brand)
