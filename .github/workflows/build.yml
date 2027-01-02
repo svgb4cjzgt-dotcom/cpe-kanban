@@ -2,12 +2,6 @@ name: build-ipa
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ main ]
-    paths:
-      - 'Sources/**'
-      - 'Resources/**'
-      - 'project.yml'
 
 jobs:
   build:
