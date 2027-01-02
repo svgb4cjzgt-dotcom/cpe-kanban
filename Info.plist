@@ -29,6 +29,10 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+	<key>UIFileSharingEnabled</key>
+	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>需要访问本地网络，才能打开这台 SoftBank Air6 路由器的管理面板（http://192.168.17.1）。</string>
 	<key>UIApplicationSceneManifest</key>
