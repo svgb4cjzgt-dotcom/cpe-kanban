@@ -168,6 +168,8 @@ main > .tab > h2.t:first-child{font-size:28px;letter-spacing:-.03em;margin:6px 2
 .btn.danger{background:rgba(255,59,48,.11);color:var(--bad)}
 .btn.sm{height:40px;font-size:15px;border-radius:11px;padding:0 16px}
 .btns{gap:10px;margin-top:14px}
+.sheet .btns{flex-wrap:wrap}
+.sheet .btns .btn{flex:1 1 40%}
 
 /* ---------- 输入控件 ---------- */
 select,input[type=text],input[type=password],input[type=number],textarea{
@@ -205,6 +207,7 @@ input::placeholder,textarea::placeholder{color:var(--ink3)}
 /* ---------- 弹层 ---------- */
 .sheetmask{background:rgba(0,0,0,.34);backdrop-filter:blur(2px)}
 .sheet{
+  box-sizing:border-box;
   border-radius:16px 16px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));
   box-shadow:0 -12px 40px rgba(0,0,0,.12);
 }
