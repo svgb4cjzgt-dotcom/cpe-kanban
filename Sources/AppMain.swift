@@ -127,6 +127,57 @@ final class ApiBridge: NSObject, WKScriptMessageHandler {
     }
 }
 
+// MARK: - 报告保存桥
+
+/// 页面生成的诊断报告通过这里落到 App 的 Documents/Reports，
+/// 需要时直接弹出系统分享面板（存储到文件、AirDrop、微信等）。
+final class ReportBridge: NSObject, WKScriptMessageHandler {
+    weak var webView: WKWebView?
+
+    func userContentController(_ userContentController: WKUserContentController,
+                               didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any],
+              let name = body["name"] as? String,
+              let text  = body["text"] as? String else { return }
+        let share = (body["share"] as? Bool) ?? false
+        let safeName = name.replacingOccurrences(of: "/", with: "-")
+
+        guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let dir = docs.appendingPathComponent("Reports", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent(safeName)
+
+        var saved = true
+        do {
+            try text.data(using: .utf8)?.write(to: url, options: .atomic)
+        } catch {
+            saved = false
+        }
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let js = "__cpeReportSaved(\(ApiBridge.jsString(safeName)), \(saved ? "true" : "false"));"
+            self.webView?.evaluateJavaScript(js, completionHandler: nil)
+            if saved && share { self.presentShare(url) }
+        }
+    }
+
+    private func presentShare(_ url: URL) {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else { return }
+        guard var top = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController else { return }
+        while let presented = top.presentedViewController { top = presented }
+
+        let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        if let pop = vc.popoverPresentationController {
+            pop.sourceView = top.view
+            pop.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.maxY, width: 0, height: 0)
+            pop.permittedArrowDirections = []
+        }
+        top.present(vc, animated: true)
+    }
+}
+
 // MARK: - WKWebView 包装
 
 struct WebContainer: UIViewRepresentable {
@@ -144,6 +195,10 @@ struct WebContainer: UIViewRepresentable {
         cfg.userContentController.add(bridge, name: "cpeHost")
         context.coordinator.bridge = bridge
 
+        let report = ReportBridge()
+        cfg.userContentController.add(report, name: "cpeReport")
+        context.coordinator.reportBridge = report
+
         let wv = WKWebView(frame: .zero, configuration: cfg)
         wv.navigationDelegate = context.coordinator
         wv.uiDelegate = context.coordinator
@@ -155,6 +210,7 @@ struct WebContainer: UIViewRepresentable {
         wv.scrollView.bounces = true
 
         bridge.webView = wv
+        report.webView = wv
         context.coordinator.webView = wv
         context.coordinator.loadLocal()
         return wv
@@ -170,6 +226,7 @@ struct WebContainer: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         var webView: WKWebView?
         var bridge: ApiBridge?
+        var reportBridge: ReportBridge?
         var lastToken = 0
         private var phase: Binding<RootView.Phase>
 
