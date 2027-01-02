@@ -1431,34 +1431,423 @@
     s.querySelector("#lgRefresh").onclick = load;
   }
 
-  function openDiagSheet() {
-    var s = openSheet('<h3>网络诊断</h3><div class="muted" style="margin-bottom:10px">在设备上逐项检查连通性。</div>' +
-      '<div id="diagOut" class="muted"></div>' +
-      '<div class="btns"><button class="btn" id="diagRun">开始诊断</button><button class="btn gray" id="dgClose">关闭</button></div>');
-    s.querySelector("#dgClose").onclick = closeSheet;
-    var PLAN = [["local", "本机网络"], ["ipv4", "IPv4 主目标"], ["dns", "域名解析"], ["https", "网页访问"]];
-    s.querySelector("#diagRun").onclick = function () {
-      var out = s.querySelector("#diagOut");
-      var btn = s.querySelector("#diagRun");
-      btn.disabled = true;
-      out.innerHTML = PLAN.map(function (p) {
-        return '<div class="li"><div class="grow">' + p[1] + '</div><div class="r" id="dg_' + p[0] + '">检测中</div></div>';
-      }).join("");
-      var i = 0;
+  /* ---------------- 诊断与报告导出 ---------------- */
+  var DIAG_PLAN = [["local", "本机网络"], ["ipv4", "IPv4 主目标"], ["dns", "域名解析"], ["https", "网页访问"]];
+
+  function pad2(n) { return (n < 10 ? "0" : "") + n; }
+  function stampNow() {
+    var d = new Date();
+    return "" + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + "-" +
+      pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds());
+  }
+  function timeText(ms) {
+    var d = new Date(Number(ms));
+    if (isNaN(d.getTime())) return "—";
+    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + " " +
+      pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
+  }
+  function dash(v) { return (v === undefined || v === null || v === "" || v === "—") ? "—" : String(v); }
+
+  function ifaceSummary(dump) {
+    var list = (dump && dump.interface) || [], rows = [];
+    for (var i = 0; i < list.length; i++) {
+      var it = list[i] || {};
+      var name = String(it.interface || "");
+      if (!name) continue;
+      if (!/^(wan|eth|modem|wwan|usb|pppoe|apncl|lan|br-)/i.test(name)) continue;
+      var v4 = "", a = it["ipv4-address"] || [];
+      if (a.length && a[0] && a[0].address) v4 = a[0].address + (a[0].mask ? "/" + a[0].mask : "");
+      rows.push({ name: name, up: it.up === true, proto: it.proto || "", addr: v4, device: it.l3_device || it.device || "" });
+    }
+    return rows;
+  }
+
+  function logEntries(d) {
+    if (!d) return [];
+    if (Array.isArray(d)) return d;
+    if (typeof d === "string") return d.split("\n").filter(function (x) { return x; }).map(function (x) { return { message: x }; });
+    var e = d.entries;
+    if (Array.isArray(e)) return e;
+    var x = d.log || d.text || d.lines;
+    if (Array.isArray(x)) return x.map(function (v) { return typeof v === "string" ? { message: v } : v; });
+    if (typeof x === "string") return x.split("\n").filter(function (y) { return y; }).map(function (y) { return { message: y }; });
+    return [];
+  }
+  function logLine(r) {
+    if (typeof r === "string") return r;
+    var t = r.time ? new Date(Number(r.time)).toTimeString().slice(0, 8) : "";
+    var lv = r.level !== undefined ? "[" + r.level + "]" : "";
+    return (t ? t + " " : "") + lv + (r.source ? "[" + r.source + "] " : "") + (r.message || "");
+  }
+
+  function wirelessRows() {
+    return call("wireless").then(function (d) {
+      var rows = Array.isArray(d) ? d : ((d && (d.data || d.profiles || d.radios)) || []);
+      LAST_WIFI = rows;
+      return rows;
+    }).catch(function () { return []; });
+  }
+
+  function runConnectivity() {
+    var out = [], i = 0;
+    return new Promise(function (resolve) {
       function step() {
-        if (i >= PLAN.length) { btn.disabled = false; out.innerHTML += '<div class="muted" style="margin-top:8px">诊断完成</div>'; return; }
-        var id = PLAN[i][0], row = s.querySelector("#dg_" + id);
-        call("diagnostic_run", { id: id }).then(function (r) {
-          var txt = "正常";
-          if (r && r.passed === false) txt = r.outcome === "unreachable" ? "不可达" : (r.outcome === "timeout" ? "超时" : "异常");
-          else if (r && r.rtt_ms !== undefined) txt = "正常 · " + Math.round(r.rtt_ms) + " ms";
+        if (i >= DIAG_PLAN.length) { resolve(out); return; }
+        var p = DIAG_PLAN[i++];
+        call("diagnostic_run", { id: p[0] }).then(function (r) {
+          var ok = !(r && r.passed === false);
+          var txt = ok ? "正常" : (r && r.outcome === "unreachable" ? "不可达" : (r && r.outcome === "timeout" ? "超时" : "异常"));
+          if (r && r.rtt_ms !== undefined && ok) txt += " · " + Math.round(r.rtt_ms) + " ms";
           if (r && r.loss_pct > 0) txt += " · 丢包 " + r.loss_pct + "%";
-          row.textContent = txt;
-          row.style.color = (r && r.passed === false) ? "#c0392b" : "";
-        }).catch(function (e) { row.textContent = e.message || "失败"; row.style.color = "#c0392b"; })
-          .then(function () { i++; step(); });
+          out.push({ id: p[0], name: p[1], ok: ok, text: txt });
+        }).catch(function (e) {
+          out.push({ id: p[0], name: p[1], ok: false, text: e.message || "失败" });
+        }).then(step);
       }
       step();
+    });
+  }
+
+  function collectSnapshot() {
+    return Promise.all([
+      call("overview", { clients_only: "0" }).catch(function () { return null; }),
+      call("cellular", { modem: "air6" }).catch(function () { return null; }),
+      call("mobile_network_status").catch(function () { return null; }),
+      call("aggregation").catch(function () { return null; }),
+      call("device_identity").catch(function () { return null; }),
+      rpc("network.interface", "dump", {}).catch(function () { return null; }),
+      call("system_log", { lines: 60 }).catch(function () { return null; }),
+      wirelessRows(),
+      runConnectivity()
+    ]).then(function (r) {
+      return {
+        ov: r[0], cell: r[1], mnet: r[2], agg: r[3], ident: r[4],
+        dump: r[5], log: r[6], wifi: r[7], conn: r[8],
+        _ifs: ifaceSummary(r[5]), at: Date.now(), host: hostOfState()
+      };
+    });
+  }
+
+  function buildChecks(s) {
+    var ov = s.ov || {}, cell = s.cell || {};
+    var radio = cell.radio || ov.radio || {};
+    var sv = serving(cell) || {};
+    var sys = ov.system || {}, mem = sys.memory || {};
+    var mnet = s.mnet || {}, agg = s.agg || {};
+    var out = [];
+    function add(ok, title, detail) { out.push({ ok: ok, title: title, detail: detail || "" }); }
+
+    add(s.ov ? true : false, "管理接口", s.ov ? "设备 ubus 接口响应正常" : "overview 无响应，面板数据可能不完整");
+
+    var op = radio.operator || sv.operator || "";
+    add(op ? true : false, "蜂窝注册", op ? "已注册到 " + op : "未注册（无可用 SIM 或当前位置无信号）");
+
+    var rsrp = num(sv.rsrp), sinr = num(sv.sinr);
+    var sigOk = rsrp !== null && rsrp > -105;
+    add(rsrp === null ? null : sigOk, "信号强度",
+      rsrp === null ? "设备未上报 RSRP"
+        : ("RSRP " + rsrp + " dBm · SINR " + (sinr === null ? "—" : sinr + " dB") + (sigOk ? "" : "（偏弱，建议调整摆放位置或天线朝向）")));
+
+    var wan = wanIpFromDump(s.dump, ov);
+    add(wan && wan !== "—" ? true : false, "蜂窝地址", wan && wan !== "—" ? "地址 " + wan : "未取到蜂窝地址（未插卡或拨号未完成）");
+
+    add(null, "网络制式", (mnet && mnet.rat !== undefined) ? ratLabel(mnet.rat) : "设备未上报");
+
+    var cars = (cell.radio && cell.radio.carriers) || radio.carriers || [];
+    var bwSum = 0, bw5 = 0, c5 = 0;
+    for (var i = 0; i < cars.length; i++) {
+      var ca0 = cars[i] || {};
+      if (ca0.active === false) continue;
+      var bw = Number(ca0.dlBandwidthMHz || 0);
+      bwSum += bw;
+      if (/n/i.test(String(ca0.band || ""))) { bw5 += bw; c5++; }
+    }
+    add(cars.length ? (bw5 >= 100) : null, "5G 带宽",
+      cars.length ? ("5G 载波 " + c5 + " 个 · 下行合计 " + bw5 + " MHz" + (bw5 >= 100 ? "" : "（未跑满 100 MHz，检查频段与信道）")) : "无载波信息");
+
+    add(agg && agg.supported !== undefined ? (agg.enabled === true) : null, "载波聚合",
+      agg && agg.supported !== undefined
+        ? (agg.supported ? (agg.enabled ? "已启用 · 下行合计 " + bwSum + " MHz" : "设备支持但未启用") : "当前不支持")
+        : "设备未提供聚合接口");
+
+    var ifs = s._ifs || [], wanUp = 0, lanUp = 0, wiredIp = "";
+    for (var j = 0; j < ifs.length; j++) {
+      var f = ifs[j];
+      if (/^(wan|pppoe|apncl|modem)/i.test(f.name)) {
+        if (f.up) {
+          wanUp++;
+          if (f.addr && /^\d+\./.test(f.addr) && !/^(10\.|100\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(f.addr)) wiredIp = f.addr;
+        }
+      } else if (/^(eth|lan|br-|usb)/i.test(f.name) && f.up) lanUp++;
+    }
+    add(ifs.length ? (wanUp > 0) : null, "外网接口",
+      ifs.length ? ("上行在线 " + wanUp + " 个 · 下行在线 " + lanUp + " 个" + (wiredIp ? " · 有线上行地址 " + wiredIp : "")) : "设备未提供接口信息");
+
+    var wf = s.wifi || [];
+    if (wf.length) {
+      var parts = [], off = [], plain = [], secList = [];
+      for (var k = 0; k < wf.length; k++) {
+        var r = wf[k], nm = bandLabel(r.band);
+        var on = r.enabled === true && r.region_blocked !== true;
+        parts.push(nm + (on ? " 开" : " 关"));
+        if (!on) off.push(nm);
+        if (on && (!r.security || r.security === "none" || r.security === "owe")) plain.push(nm);
+        if (r.security && secList.indexOf(r.security) < 0) secList.push(r.security);
+      }
+      add(off.length === 0, "Wi-Fi 频段", parts.join(" · ") + (off.length ? "（" + off.join("、") + " 未开启）" : ""));
+      add(plain.length === 0, "Wi-Fi 安全", plain.length
+        ? (plain.join("、") + " 为开放网络，任何人可直连")
+        : ("已加密 · " + secList.map(function (v) { return SEC_LABELS[v] || v; }).join(" / ")));
+    } else {
+      add(null, "Wi-Fi 频段", "未读取到无线信息");
+    }
+
+    var t1 = num(radio.temperature), t2 = num(sys.temperature);
+    var tMax = Math.max(t1 === null ? -99 : t1, t2 === null ? -99 : t2);
+    add(tMax > -99 ? (tMax < 75) : null, "温度",
+      tMax > -99 ? ("模组 " + (t1 === null ? "—" : t1.toFixed(1)) + " °C · 主板 " + (t2 === null ? "—" : t2.toFixed(1)) + " °C" + (tMax < 75 ? "" : "（偏高，注意散热）")) : "设备未上报温度");
+
+    var mp = num(mem.usedPercent);
+    add(mp === null ? null : (mp < 85), "内存占用",
+      mp === null ? "设备未上报内存占用"
+        : (mp.toFixed(0) + "% · " + fmtBytes(num(mem.usedBytes)) + " / " + fmtBytes(num(mem.totalBytes))));
+
+    var lg = logEntries(s.log), eN = 0, wN = 0;
+    for (var m = 0; m < lg.length; m++) {
+      var lv = String((lg[m] && lg[m].level) === undefined ? "" : lg[m].level);
+      if (/^(3|err|error)$/i.test(lv)) eN++;
+      else if (/^(4|warn|warning)$/i.test(lv)) wN++;
+    }
+    add(lg.length ? (eN === 0) : null, "系统日志",
+      lg.length ? ("近 " + lg.length + " 条 · 错误 " + eN + " · 警告 " + wN) : "未读取到系统日志");
+
+    var devs = (ov.lan && ov.lan.devices) || [];
+    add(null, "在线设备", devs.length ? (devs.length + " 台接入") : "暂无设备接入");
+
+    var cn = s.conn || [];
+    for (var n = 0; n < cn.length; n++) add(cn[n].ok, "连通性 · " + cn[n].name, cn[n].text);
+
+    return out;
+  }
+
+  function reportHtml(s, checks) {
+    var ov = s.ov || {}, cell = s.cell || {};
+    var radio = cell.radio || ov.radio || {};
+    var sv = serving(cell) || {};
+    var sys = ov.system || {}, mem = sys.memory || {};
+    var mnet = s.mnet || {}, tr = sys.traffic || {};
+    var cars = (cell.radio && cell.radio.carriers) || radio.carriers || [];
+    var devs = (ov.lan && ov.lan.devices) || [];
+    var ifs = s._ifs || [], wf = s.wifi || [];
+    var lg = logEntries(s.log).slice(-40);
+
+    var hs = function (v) { return esc(dash(v)); };
+    function line(k, v) { return "<tr><th>" + esc(k) + "</th><td>" + hs(v) + "</td></tr>"; }
+
+    var okN = 0, badN = 0, unN = 0, cl = [];
+    for (var i = 0; i < checks.length; i++) {
+      var c = checks[i];
+      if (c.ok === true) okN++; else if (c.ok === false) badN++; else unN++;
+      var col = c.ok === true ? "#10b981" : (c.ok === false ? "#ef4444" : "#f59e0b");
+      var mk = c.ok === true ? "✓" : (c.ok === false ? "!" : "·");
+      cl.push('<div class="k"><span class="dot" style="background:' + col + '">' + mk + "</span>" +
+        "<div><b>" + esc(c.title) + "</b><span>" + esc(c.detail) + "</span></div></div>");
+    }
+
+    var carRows = "";
+    for (var j = 0; j < cars.length; j++) {
+      var ca = cars[j] || {};
+      carRows += line("载波 " + (j + 1), (ca.band || "—") + (ca.active === false ? "（未激活）" : "") +
+        " · " + dash(ca.role || "") + " · PCI " + dash(ca.pci) + " · " + dash(ca.dlBandwidthMHz) + " MHz" +
+        (ca.channel ? " · ARFCN " + dash(ca.channel) : ""));
+    }
+    if (!carRows) carRows = line("载波", "无载波信息");
+
+    var ifRows = "";
+    for (var k = 0; k < ifs.length; k++) {
+      var f = ifs[k];
+      ifRows += line(f.name, (f.up ? "在线" : "离线") + (f.proto ? " · " + f.proto : "") + (f.addr ? " · " + f.addr : ""));
+    }
+    if (!ifRows) ifRows = line("接口", "无接口信息");
+
+    var wfRows = "";
+    for (var n = 0; n < wf.length; n++) {
+      var r = wf[n];
+      wfRows += line(bandLabel(r.band), (r.enabled === true ? "开启" : "关闭") +
+        (r.region_blocked ? "（本地区停用）" : "") + " · " + dash(r.ssid) +
+        " · " + (SEC_LABELS[r.security] || r.security || "开放") +
+        (r.channel ? " · 信道 " + r.channel : "") +
+        (r.mlo_enabled ? " · MLO 已启用" : "") +
+        (r.bandwidth || r.htmode ? " · " + dash(r.bandwidth || r.htmode) : ""));
+    }
+    if (!wfRows) wfRows = line("无线", "无无线信息");
+
+    var devRows = "";
+    for (var p = 0; p < devs.length; p++) {
+      var dv = devs[p] || {};
+      devRows += line(dash(dv.name || dv.hostname || dv.mac), dash(dv.ip || dv.ipv4 || dv.address) + (dv.mac ? " · " + dv.mac : ""));
+    }
+    if (!devRows) devRows = line("设备", "暂无接入设备");
+
+    var logText = lg.map(logLine).join("\n") || "无日志";
+    var raw = JSON.stringify({
+      ov: s.ov, cell: s.cell, mnet: s.mnet, agg: s.agg, ident: s.ident,
+      interfaces: s._ifs, wifi: s.wifi, connectivity: s.conn
+    }).slice(0, 9000);
+
+    var css = 'body{margin:0;padding:24px 20px 40px;background:#f1f5f9;color:#0f172a;font:14px/1.65 -apple-system,"PingFang SC","Helvetica Neue",Arial,sans-serif}' +
+      '.wrap{max-width:780px;margin:0 auto}' +
+      'h1{font-size:20px;margin:0 0 4px}' +
+      '.sub{color:#64748b;font-size:12.5px;margin-bottom:16px}' +
+      '.card{background:#fff;border-radius:16px;padding:16px 18px;margin-bottom:13px;box-shadow:0 6px 18px rgba(15,23,42,.06)}' +
+      '.card h2{font-size:12.5px;letter-spacing:.06em;color:#64748b;margin:0 0 10px;font-weight:600}' +
+      'table{width:100%;border-collapse:collapse}' +
+      'th{text-align:left;font-weight:500;color:#64748b;width:36%;padding:4px 8px 4px 0;vertical-align:top;font-size:13px}' +
+      'td{padding:4px 0;word-break:break-all;font-size:13px}' +
+      '.k{display:flex;align-items:flex-start;gap:9px;padding:7px 0;border-bottom:1px solid #f1f5f9}' +
+      '.k:last-child{border-bottom:0}' +
+      '.dot{width:16px;height:16px;border-radius:50%;flex:0 0 16px;margin-top:2px;color:#fff;font-size:11px;line-height:16px;text-align:center}' +
+      '.k b{font-weight:600;font-size:13.5px}.k span{display:block;color:#64748b;font-size:12px}' +
+      '.sum{display:flex;gap:18px;margin-bottom:6px}' +
+      '.sum div{flex:1;text-align:center;background:#f8fafc;border-radius:12px;padding:9px 0}' +
+      '.sum b{display:block;font-size:18px}' +
+      '.sum i{font-style:normal;font-size:11.5px;color:#94a3b8}' +
+      'pre{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:12px;overflow:auto;font-size:11px;line-height:1.5;white-space:pre-wrap;word-break:break-all}' +
+      '.foot{color:#94a3b8;font-size:11.5px;text-align:center;margin-top:16px}';
+
+    return '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">' +
+      '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+      '<title>SoftBank Air6 诊断报告 ' + esc(stampNow()) + "</title><style>" + css + "</style></head><body><div class='wrap'>" +
+      "<h1>SoftBank Air6 诊断报告</h1>" +
+      "<div class='sub'>" + esc(timeText(s.at)) + " · 设备 " + esc(bareHost(s.host)) + " · CPE数据看板 iOS 1.0</div>" +
+      "<div class='card'><h2>体检结论</h2><div class='sum'>" +
+      "<div><b style='color:#10b981'>" + okN + "</b><i>正常</i></div>" +
+      "<div><b style='color:#ef4444'>" + badN + "</b><i>异常</i></div>" +
+      "<div><b style='color:#f59e0b'>" + unN + "</b><i>需确认</i></div></div>" + cl.join("") + "</div>" +
+      "<div class='card'><h2>设备</h2><table>" +
+      line("型号", (ov.board && (ov.board.model || ov.board.name)) || (s.ident && (s.ident.model || s.ident.board)) || "SoftBank Air6") +
+      line("固件版本", (ov.board && ov.board.release && (ov.board.release.version || ov.board.release.description)) || "—") +
+      line("启动槽", (s.ident && (s.ident.bootSlot || s.ident.slot)) || "—") +
+      line("运行时长", fmtUptime(num(sys.uptime || radio.uptime))) +
+      line("CPU / 内存", dash(num(sys.cpu) === null ? "—" : num(sys.cpu).toFixed(0) + " %") + " / " + dash(mem.usedPercent === undefined ? "—" : Number(mem.usedPercent).toFixed(0) + " %")) +
+      line("主机名", (s.ident && s.ident.hostname) || "—") +
+      "</table></div>" +
+      "<div class='card'><h2>蜂窝</h2><table>" +
+      line("注册状态", (radio.operator || sv.operator) ? ("已注册 · " + (radio.operator || sv.operator)) : "未注册") +
+      line("网络制式", (mnet && mnet.rat !== undefined) ? ratLabel(mnet.rat) : "—") +
+      line("服务小区", (sv.band || "—") + " · PCI " + dash(sv.pci) + " · TAC " + dash(sv.tac) + " · 小区 " + dash(sv.cellId)) +
+      line("ARFCN", dash(sv.channel || sv.arfcn)) +
+      line("RSRP / RSRQ / SINR", dash(num(sv.rsrp) === null ? "—" : num(sv.rsrp) + " dBm") + " / " + dash(num(sv.rsrq) === null ? "—" : num(sv.rsrq) + " dB") + " / " + dash(num(sv.sinr) === null ? "—" : num(sv.sinr) + " dB")) +
+      line("APN", (mnet && (mnet.currentApn || mnet.apn)) || "—") +
+      line("蜂窝地址", wanIpFromDump(s.dump, ov)) +
+      line("今日上行 / 下行", fmtBytes(num(tr.todayUpBytes)) + " / " + fmtBytes(num(tr.todayDownBytes))) +
+      line("本月上行 / 下行", fmtBytes(num(tr.monthUpBytes)) + " / " + fmtBytes(num(tr.monthDownBytes))) +
+      carRows + "</table></div>" +
+      "<div class='card'><h2>网络接口</h2><table>" + ifRows + "</table></div>" +
+      "<div class='card'><h2>Wi-Fi</h2><table>" + wfRows + "</table></div>" +
+      "<div class='card'><h2>接入设备（" + devs.length + "）</h2><table>" + devRows + "</table></div>" +
+      "<div class='card'><h2>系统日志（最近 " + lg.length + " 条）</h2><pre>" + esc(logText) + "</pre></div>" +
+      "<div class='card'><h2>原始数据</h2><pre>" + esc(raw) + "</pre></div>" +
+      "<div class='foot'>由 CPE数据看板 iOS 生成 · 数据取自设备本机，未上传任何服务器</div>" +
+      "</div></body></html>";
+  }
+
+  function reportJson(s, checks) {
+    return JSON.stringify({
+      app: "CPE数据看板 iOS 1.0",
+      host: bareHost(s.host),
+      generatedAt: new Date(Number(s.at)).toISOString(),
+      checks: checks,
+      snapshot: {
+        overview: s.ov, cellular: s.cell, mobileNetwork: s.mnet, aggregation: s.agg,
+        identity: s.ident, interfaces: s._ifs, wifi: s.wifi,
+        connectivity: s.conn, log: logEntries(s.log).slice(-60).map(logLine)
+      }
+    }, null, 2);
+  }
+
+  window.__cpeReportSaved = function (name, ok) {
+    if (!ok) toast("报告写入失败：" + (name || ""));
+  };
+
+  function saveReport(base, html, jsonText) {
+    var native = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.cpeReport);
+    if (native) {
+      try {
+        window.webkit.messageHandlers.cpeReport.postMessage({ name: base + ".html", text: html, share: true });
+        window.webkit.messageHandlers.cpeReport.postMessage({ name: base + ".json", text: jsonText, share: false });
+        return "native";
+      } catch (e) { return null; }
+    }
+    try {
+      var pairs = [[base + ".html", html, "text/html"], [base + ".json", jsonText, "application/json"]];
+      for (var i = 0; i < pairs.length; i++) {
+        var blob = new Blob([pairs[i][1]], { type: pairs[i][2] + ";charset=utf-8" });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = url; a.download = pairs[i][0];
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        setTimeout(function (u) { return function () { URL.revokeObjectURL(u); }; }(url), 4000);
+      }
+      return "browser";
+    } catch (e) { return null; }
+  }
+
+  function openDiagSheet() {
+    var s = openSheet("<h3>诊断与报告</h3>" +
+      '<div class="muted" style="margin-bottom:10px">逐项体检这台设备，生成可保存、可分享的报告（HTML + JSON）。报告只含运行状态，不含账号密码。</div>' +
+      '<div id="dgList"><div class="muted">点「开始诊断」，大约需要 10 秒。</div></div>' +
+      '<div class="btns"><button class="btn" id="dgRun">开始诊断</button>' +
+      '<button class="btn ghost" id="dgSave" disabled>保存报告</button>' +
+      '<button class="btn gray" id="dgClose">关闭</button></div>' +
+      '<div class="muted" id="dgStat" style="margin-top:8px;min-height:18px"></div>');
+    s.querySelector("#dgClose").onclick = closeSheet;
+
+    var snap = null, checks = null;
+
+    s.querySelector("#dgRun").onclick = function () {
+      var btn = s.querySelector("#dgRun"), list = s.querySelector("#dgList"), stat = s.querySelector("#dgStat");
+      btn.disabled = true;
+      stat.textContent = "正在采集…";
+      list.innerHTML = '<div class="muted">正在读取概览、蜂窝、无线、接口与系统日志，并逐项检查连通性…</div>';
+      collectSnapshot().then(function (sn) {
+        snap = sn; checks = buildChecks(sn);
+        var okN = 0, badN = 0;
+        list.innerHTML = checks.map(function (c) {
+          if (c.ok === true) okN++; else if (c.ok === false) badN++;
+          var col = c.ok === true ? "#10b981" : (c.ok === false ? "#ef4444" : "#94a3b8");
+          var mk = c.ok === true ? "✓" : (c.ok === false ? "!" : "i");
+          return '<div class="li"><span style="flex:0 0 18px;width:18px;height:18px;border-radius:50%;' +
+            "background:" + col + ';color:#fff;font-size:11px;line-height:18px;text-align:center;font-weight:700">' + mk + "</span>" +
+            '<div class="grow"><div style="font-size:14px">' + esc(c.title) + "</div>" +
+            '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(c.detail) + "</div></div></div>";
+        }).join("");
+        stat.textContent = "体检完成：" + okN + " 项正常" + (badN ? " · " + badN + " 项异常" : " · 未发现异常");
+        s.querySelector("#dgSave").disabled = false;
+        btn.textContent = "重新诊断";
+        btn.disabled = false;
+      }).catch(function (e) {
+        btn.disabled = false;
+        stat.textContent = "";
+        toast(e.message || "诊断失败");
+      });
+    };
+
+    s.querySelector("#dgSave").onclick = function () {
+      if (!snap) return;
+      var base = "SoftBankAir6-诊断-" + stampNow();
+      var html = "", json = "";
+      try { html = reportHtml(snap, checks); } catch (e) {
+        html = "<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><title>SoftBank Air6 诊断报告</title></head><body>" +
+          "<h1>SoftBank Air6 诊断报告</h1><pre>" +
+          esc(checks.map(function (c) {
+            return (c.ok === true ? "[正常] " : (c.ok === false ? "[异常] " : "[信息] ")) + c.title + "：" + c.detail;
+          }).join("\n")) + "</pre></body></html>";
+      }
+      try { json = reportJson(snap, checks); } catch (e2) { json = JSON.stringify({ checks: checks }); }
+      var mode = saveReport(base, html, json);
+      if (!mode) { toast("保存失败，请重试"); return; }
+      toast(mode === "native" ? "报告已生成，选择「存储到文件」或直接分享" : "报告已开始下载");
     };
   }
 
