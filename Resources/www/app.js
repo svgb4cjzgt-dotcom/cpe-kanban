@@ -964,10 +964,10 @@
       stat.textContent = "正在测试 " + a + " …";
       probeHost(a).then(function (d) {
         stat.textContent = "连通成功：管理会话已建立";
-        stat.style.color = "#0c8f5b";
+        stat.style.color = "#00d68f";
       }).catch(function (err) {
         stat.textContent = "不可达：" + (err.message || "连接失败");
-        stat.style.color = "#c0392b";
+        stat.style.color = "#ff7b7d";
       });
     };
     s.querySelector("#rmAdd").onclick = function () {
@@ -1648,7 +1648,7 @@
     for (var i = 0; i < checks.length; i++) {
       var c = checks[i];
       if (c.ok === true) okN++; else if (c.ok === false) badN++; else unN++;
-      var col = c.ok === true ? "#10b981" : (c.ok === false ? "#ef4444" : "#f59e0b");
+      var col = c.ok === true ? "#00d68f" : (c.ok === false ? "#ff4d4f" : "#ffb020");
       var mk = c.ok === true ? "✓" : (c.ok === false ? "!" : "·");
       cl.push('<div class="k"><span class="dot" style="background:' + col + '">' + mk + "</span>" +
         "<div><b>" + esc(c.title) + "</b><span>" + esc(c.detail) + "</span></div></div>");
@@ -1695,25 +1695,25 @@
       interfaces: s._ifs, wifi: s.wifi, connectivity: s.conn
     }).slice(0, 9000);
 
-    var css = 'body{margin:0;padding:24px 20px 40px;background:#f1f5f9;color:#0f172a;font:14px/1.65 -apple-system,"PingFang SC","Helvetica Neue",Arial,sans-serif}' +
+    var css = 'body{margin:0;padding:24px 20px 40px;background:#080c10;color:#e9f0f7;font:14px/1.65 -apple-system,"PingFang SC","Helvetica Neue",Arial,sans-serif}' +
       '.wrap{max-width:780px;margin:0 auto}' +
-      'h1{font-size:20px;margin:0 0 4px}' +
-      '.sub{color:#64748b;font-size:12.5px;margin-bottom:16px}' +
-      '.card{background:#fff;border-radius:16px;padding:16px 18px;margin-bottom:13px;box-shadow:0 6px 18px rgba(15,23,42,.06)}' +
-      '.card h2{font-size:12.5px;letter-spacing:.06em;color:#64748b;margin:0 0 10px;font-weight:600}' +
+      'h1{font-size:20px;margin:0 0 4px;letter-spacing:-.03em}' +
+      '.sub{color:#7d8b99;font-size:12.5px;margin-bottom:16px}' +
+      '.card{background:#101820;border-radius:14px;padding:16px 18px;margin-bottom:13px;border:1px solid rgba(255,255,255,.07)}' +
+      '.card h2{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#4d5a67;margin:0 0 10px;font-weight:700}' +
       'table{width:100%;border-collapse:collapse}' +
-      'th{text-align:left;font-weight:500;color:#64748b;width:36%;padding:4px 8px 4px 0;vertical-align:top;font-size:13px}' +
-      'td{padding:4px 0;word-break:break-all;font-size:13px}' +
-      '.k{display:flex;align-items:flex-start;gap:9px;padding:7px 0;border-bottom:1px solid #f1f5f9}' +
+      'th{text-align:left;font-weight:600;color:#7d8b99;width:36%;padding:4px 8px 4px 0;vertical-align:top;font-size:12.5px}' +
+      'td{padding:4px 0;word-break:break-all;font-size:12.5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}' +
+      '.k{display:flex;align-items:flex-start;gap:9px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.07)}' +
       '.k:last-child{border-bottom:0}' +
-      '.dot{width:16px;height:16px;border-radius:50%;flex:0 0 16px;margin-top:2px;color:#fff;font-size:11px;line-height:16px;text-align:center}' +
-      '.k b{font-weight:600;font-size:13.5px}.k span{display:block;color:#64748b;font-size:12px}' +
-      '.sum{display:flex;gap:18px;margin-bottom:6px}' +
-      '.sum div{flex:1;text-align:center;background:#f8fafc;border-radius:12px;padding:9px 0}' +
-      '.sum b{display:block;font-size:18px}' +
-      '.sum i{font-style:normal;font-size:11.5px;color:#94a3b8}' +
-      'pre{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:12px;overflow:auto;font-size:11px;line-height:1.5;white-space:pre-wrap;word-break:break-all}' +
-      '.foot{color:#94a3b8;font-size:11.5px;text-align:center;margin-top:16px}';
+      '.dot{width:16px;height:16px;border-radius:50%;flex:0 0 16px;margin-top:2px;color:#04120d;font-size:11px;line-height:16px;text-align:center;font-weight:700}' +
+      '.k b{font-weight:600;font-size:13.5px}.k span{display:block;color:#7d8b99;font-size:12px}' +
+      '.sum{display:flex;gap:12px;margin-bottom:6px}' +
+      '.sum div{flex:1;text-align:center;background:rgba(255,255,255,.04);border-radius:10px;padding:9px 0}' +
+      '.sum b{display:block;font-size:18px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}' +
+      '.sum i{font-style:normal;font-size:11px;color:#4d5a67;letter-spacing:.06em}' +
+      'pre{background:#0d141b;color:#c7d3de;border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:12px;overflow:auto;font-size:11px;line-height:1.5;white-space:pre-wrap;word-break:break-all}' +
+      '.foot{color:#4d5a67;font-size:11.5px;text-align:center;margin-top:16px}';
 
     return '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1">' +
@@ -1721,9 +1721,9 @@
       "<h1>SoftBank Air6 诊断报告</h1>" +
       "<div class='sub'>" + esc(timeText(s.at)) + " · 设备 " + esc(bareHost(s.host)) + " · CPE数据看板 iOS 1.0</div>" +
       "<div class='card'><h2>体检结论</h2><div class='sum'>" +
-      "<div><b style='color:#10b981'>" + okN + "</b><i>正常</i></div>" +
-      "<div><b style='color:#ef4444'>" + badN + "</b><i>异常</i></div>" +
-      "<div><b style='color:#f59e0b'>" + unN + "</b><i>需确认</i></div></div>" + cl.join("") + "</div>" +
+      "<div><b style='color:#00d68f'>" + okN + "</b><i>正常</i></div>" +
+      "<div><b style='color:#ff4d4f'>" + badN + "</b><i>异常</i></div>" +
+      "<div><b style='color:#ffb020'>" + unN + "</b><i>需确认</i></div></div>" + cl.join("") + "</div>" +
       "<div class='card'><h2>设备</h2><table>" +
       line("型号", (ov.board && (ov.board.model || ov.board.name)) || (s.ident && (s.ident.model || s.ident.board)) || "SoftBank Air6") +
       line("固件版本", (ov.board && ov.board.release && (ov.board.release.version || ov.board.release.description)) || "—") +
@@ -1815,12 +1815,13 @@
         var okN = 0, badN = 0;
         list.innerHTML = checks.map(function (c) {
           if (c.ok === true) okN++; else if (c.ok === false) badN++;
-          var col = c.ok === true ? "#10b981" : (c.ok === false ? "#ef4444" : "#94a3b8");
+          var col = c.ok === true ? "#00d68f" : (c.ok === false ? "#ff4d4f" : "rgba(255,255,255,.12)");
+          var fg = c.ok === true ? "#04120d" : "#ffffff";
           var mk = c.ok === true ? "✓" : (c.ok === false ? "!" : "i");
           return '<div class="li"><span style="flex:0 0 18px;width:18px;height:18px;border-radius:50%;' +
-            "background:" + col + ';color:#fff;font-size:11px;line-height:18px;text-align:center;font-weight:700">' + mk + "</span>" +
+            "background:" + col + ';color:' + fg + ';font-size:11px;line-height:18px;text-align:center;font-weight:700">' + mk + "</span>" +
             '<div class="grow"><div style="font-size:14px">' + esc(c.title) + "</div>" +
-            '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(c.detail) + "</div></div></div>";
+            '<div class="muted" style="font-size:11px;margin-top:2px">' + esc(c.detail) + "</div></div></div>";
         }).join("");
         stat.textContent = "体检完成：" + okN + " 项正常" + (badN ? " · " + badN + " 项异常" : " · 未发现异常");
         s.querySelector("#dgSave").disabled = false;
